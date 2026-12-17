@@ -19,6 +19,7 @@ permissions:
 env:
   SETUP_JAVA_VERSION: 21.0.11+10.0.LTS
   SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+  ANDROID_AVD_HOME: /home/runner/x369-avd
 
 jobs:
   two-phones:
@@ -86,9 +87,10 @@ jobs:
           ls -l /dev/kvm
           avdm="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           trap 'echo "--- phone A emulator log"; tail -n 60 "$RUNNER_TEMP/emuA.log"; echo "--- phone B emulator log"; tail -n 60 "$RUNNER_TEMP/emuB.log"; adb devices' EXIT
+          mkdir -p "$ANDROID_AVD_HOME"
           for n in phoneA phoneB; do
-            echo no | "$avdm" create avd -n "$n" -k "$SYSTEM_IMAGE" -d pixel_6 --force
-            cfg="$HOME/.android/avd/$n.avd/config.ini"
+            echo no | "$avdm" create avd -n "$n" -k "$SYSTEM_IMAGE" -d pixel_6 -p "$ANDROID_AVD_HOME/$n.avd" --force
+            cfg="$ANDROID_AVD_HOME/$n.avd/config.ini"
             echo "hw.keyboard=yes" >> "$cfg"
             echo "hw.ramSize=2048" >> "$cfg"
           done
