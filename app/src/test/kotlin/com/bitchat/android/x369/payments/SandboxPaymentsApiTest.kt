@@ -10,7 +10,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+// OkHttp's Android build needs the Android platform, as in GitHubReleaseClientTest.
+@RunWith(RobolectricTestRunner::class)
 class SandboxPaymentsApiTest {
     private lateinit var server: MockWebServer
     private lateinit var api: SandboxPaymentsApi
