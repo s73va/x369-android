@@ -254,11 +254,14 @@ def main():
     time.sleep(3)
     shot(a, "phone-a-sent")
 
+    # Scrolling down from the top drags the sheet closed, so reopen it if needed.
+    if not find(nodes(b), "x369 wallet"):
+        open_wallet(b)
     tap_label(b, "Refresh")
     time.sleep(3)
-    for _ in range(2):
-        scroll(b, up=False)
     shot(b, "phone-b-received")
+    tap_label(b, "History")
+    shot(b, "phone-b-history")
 
     bal_a = api(f"/v1/accounts/{acct_a}")["balance"]
     bal_b = api(f"/v1/accounts/{acct_b}")["balance"]
