@@ -114,6 +114,10 @@ def wait_for(serial, label, timeout=60, exact=True, scrolls=4):
         n = find(ns, label, exact)
         if n:
             return n
+        if find(ns, "Wait") and find(ns, "Close app"):
+            log(f"{serial}: dismissing a not-responding dialog")
+            tap(serial, find(ns, "Wait"))
+            continue
         for _ in range(scrolls):
             scroll(serial)
             n = find(nodes(serial), label, exact)
@@ -146,13 +150,14 @@ def clear_and_type(serial, label, value):
 
 
 ONBOARDING_BUTTONS = [
+    "Wait",  # "System UI isn't responding" while two emulators share a runner
     "Grant Permissions", "Skip", "Skip for Now", "Continue",
     "Allow", "While using the app", "Allow all the time", "Only this time", "OK",
 ]
 
 
 def get_through_onboarding(serial):
-    end = time.time() + 240
+    end = time.time() + 420
     seen = set()
     while time.time() < end:
         ns = nodes(serial)

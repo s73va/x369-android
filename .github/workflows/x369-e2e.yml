@@ -14,7 +14,7 @@ on:
     branches: [x369/e2e]
 
 permissions:
-  contents: read
+  contents: write  # only to publish screenshots to the e2e-screenshots branch
 
 env:
   SETUP_JAVA_VERSION: 21.0.11+10.0.LTS
@@ -121,6 +121,9 @@ jobs:
           done
           sleep 15
 
+      - name: Let both phones settle
+        run: sleep 60
+
       - name: Phone A pays phone B
         timeout-minutes: 20
         env:
@@ -148,3 +151,21 @@ jobs:
         with:
           name: x369-e2e-screenshots
           path: ${{ runner.temp }}/e2e
+
+      - name: Publish screenshots to the e2e-screenshots branch
+        if: always() && github.event_name == 'push'
+        env:
+          GH_RUN: ${{ github.run_id }}
+        run: |
+          src="$RUNNER_TEMP/e2e"
+          ls "$src"/*.png > /dev/null 2>&1 || exit 0
+          dir="$RUNNER_TEMP/shots"
+          rm -rf "$dir" && mkdir -p "$dir/run-$GH_RUN"
+          cp "$src"/*.png "$src"/result.json "$dir/run-$GH_RUN/" 2>/dev/null || true
+          cd "$dir"
+          git init -q -b e2e-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Screenshots from run $GH_RUN"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" e2e-screenshots
