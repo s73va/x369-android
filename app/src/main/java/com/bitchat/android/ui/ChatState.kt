@@ -123,6 +123,10 @@ class ChatState(
     private val _showAppInfo = MutableStateFlow<Boolean>(false)
     val showAppInfo: StateFlow<Boolean> = _showAppInfo.asStateFlow()
 
+    // x369 sandbox wallet sheet, opened with /wallet.
+    private val _showSandboxWallet = MutableStateFlow(false)
+    val showSandboxWallet: StateFlow<Boolean> = _showSandboxWallet.asStateFlow()
+
     private val _showMeshPeerList = MutableStateFlow(false)
     val showMeshPeerList: StateFlow<Boolean> = _showMeshPeerList.asStateFlow()
 
@@ -317,6 +321,10 @@ class ChatState(
         _peerDirect.value = direct
     }
     
+    fun setShowSandboxWallet(show: Boolean) {
+        _showSandboxWallet.value = show
+    }
+
     fun setShowAppInfo(show: Boolean) {
         _showAppInfo.value = show
     }

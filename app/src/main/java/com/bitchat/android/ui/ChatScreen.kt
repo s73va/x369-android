@@ -911,6 +911,21 @@ private fun ChatDialogs(
         )
     }
     
+    // x369 sandbox wallet (/wallet). Receipts and account IDs go only into an
+    // open private chat, never into a public channel.
+    val showSandboxWallet by viewModel.showSandboxWallet.collectAsStateWithLifecycle()
+    val walletChatPeer by viewModel.selectedPrivateChatPeer.collectAsStateWithLifecycle()
+    if (showSandboxWallet) {
+        com.bitchat.android.x369.payments.SandboxWalletSheet(
+            onDismiss = viewModel::hideSandboxWallet,
+            onSendToChat = if (walletChatPeer != null) {
+                { text: String -> viewModel.sendMessage(text) }
+            } else {
+                null
+            },
+        )
+    }
+
     // Location channels sheet
     if (showLocationChannelsSheet) {
         LocationChannelsSheet(

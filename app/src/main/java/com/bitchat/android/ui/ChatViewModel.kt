@@ -402,6 +402,7 @@ class ChatViewModel(
     val peerRSSI: StateFlow<Map<String, Int>> = state.peerRSSI
     val peerDirect: StateFlow<Map<String, Boolean>> = state.peerDirect
     val showAppInfo: StateFlow<Boolean> = state.showAppInfo
+    val showSandboxWallet: StateFlow<Boolean> = state.showSandboxWallet
     val showMeshPeerList: StateFlow<Boolean> = state.showMeshPeerList
     val privateChatSheetPeer: StateFlow<String?> = state.privateChatSheetPeer
     val showVerificationSheet: StateFlow<Boolean> = state.showVerificationSheet
@@ -1799,6 +1800,10 @@ class ChatViewModel(
     
     fun hideAppInfo() {
         state.setShowAppInfo(false)
+    }
+
+    fun hideSandboxWallet() {
+        state.setShowSandboxWallet(false)
     }
 
     /**
