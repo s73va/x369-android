@@ -110,6 +110,10 @@ jobs:
             adb -s "$s" shell settings put global window_animation_scale 0
             adb -s "$s" shell settings put global transition_animation_scale 0
             adb -s "$s" shell settings put global animator_duration_scale 0
+            # No on-screen keyboard: it covers the wallet sheet, and swipes over it
+            # glide-type into fields. adb "input text" does not need it.
+            adb -s "$s" shell settings put secure show_ime_with_hard_keyboard 0 || true
+            for ime in $(adb -s "$s" shell ime list -s | tr -d '\r'); do adb -s "$s" shell ime disable "$ime" || true; done
             adb -s "$s" shell cmd location set-location-enabled true || true
             adb -s "$s" shell cmd bluetooth_manager enable || true
             adb -s "$s" install -r -g "$apk"
