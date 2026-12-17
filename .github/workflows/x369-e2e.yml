@@ -80,8 +80,12 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Boot two emulators
+        timeout-minutes: 15
         run: |
+          set -x
+          ls -l /dev/kvm
           avdm="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          trap 'echo "--- phone A emulator log"; tail -n 60 "$RUNNER_TEMP/emuA.log"; echo "--- phone B emulator log"; tail -n 60 "$RUNNER_TEMP/emuB.log"; adb devices' EXIT
           for n in phoneA phoneB; do
             echo no | "$avdm" create avd -n "$n" -k "$SYSTEM_IMAGE" -d pixel_6 --force
             cfg="$HOME/.android/avd/$n.avd/config.ini"
@@ -116,18 +120,22 @@ jobs:
           sleep 15
 
       - name: Phone A pays phone B
+        timeout-minutes: 20
         env:
           E2E_OUT: ${{ runner.temp }}/e2e
         run: python3 tools/x369-e2e/drive.py emulator-5554 emulator-5556
 
       - name: Collect logs
         if: always()
+        timeout-minutes: 5
         run: |
           mkdir -p "$RUNNER_TEMP/e2e"
+          adb devices || true
           for s in emulator-5554 emulator-5556; do
-            adb -s "$s" exec-out screencap -p > "$RUNNER_TEMP/e2e/final-$s.png" || true
-            adb -s "$s" logcat -d -s AndroidRuntime:E x369:* > "$RUNNER_TEMP/e2e/crash-$s.txt" || true
+            timeout 30 adb -s "$s" exec-out screencap -p > "$RUNNER_TEMP/e2e/final-$s.png" || true
+            timeout 30 adb -s "$s" logcat -d -s AndroidRuntime:E > "$RUNNER_TEMP/e2e/crash-$s.txt" || true
           done
+          cp "$RUNNER_TEMP"/emu*.log "$RUNNER_TEMP/e2e/" || true
           cp "$RUNNER_TEMP/backend.log" "$RUNNER_TEMP/e2e/" || true
           tail -n 40 "$RUNNER_TEMP/backend.log" || true
           cat "$RUNNER_TEMP"/e2e/crash-*.txt || true
