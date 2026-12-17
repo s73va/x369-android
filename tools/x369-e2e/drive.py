@@ -93,7 +93,9 @@ def tap(serial, n):
 def scroll(serial, up=True):
     w, h = screen_size(serial)
     a, b = (int(h * 0.75), int(h * 0.35)) if up else (int(h * 0.35), int(h * 0.75))
-    adb(serial, "shell", "input", "swipe", str(w // 2), str(a), str(w // 2), str(b), "400")
+    # Swipe along the sheet's left margin so the drag never lands in a text field.
+    x = str(max(12, w // 60))
+    adb(serial, "shell", "input", "swipe", x, str(a), x, str(b), "400")
     time.sleep(1)
 
 
@@ -138,6 +140,8 @@ def type_into(serial, label, value):
     adb(serial, "shell", "input", "keyevent", "KEYCODE_MOVE_END")
     adb(serial, "shell", "input", "text", value.replace(" ", "%s"))
     time.sleep(0.8)
+    if not any(value in n["text"] for n in nodes(serial)):
+        dump_texts(serial, f"typed '{label}' but value not shown")
 
 
 def clear_and_type(serial, label, value):
@@ -235,7 +239,7 @@ def main():
     acct_b = set_up_account(b, "phone-b")
     log(f"phone A account {acct_a}, phone B account {acct_b}")
 
-    type_into(a, "Test money (GBP)", "100")
+    clear_and_type(a, "Test money (GBP)", "100")
     tap_label(a, "Add")
     time.sleep(3)
     shot(a, "phone-a-funded")
