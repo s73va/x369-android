@@ -48,11 +48,11 @@ internal object DefaultApkDownloadSources {
             id = GITHUB_ID,
             displayName = "GitHub Releases",
             latestApkUrls = listOf(
-                "https://github.com/permissionlesstech/bitchat-android/releases/latest/" +
+                "https://github.com/s73va/x369-android/releases/latest/" +
                     "download/bitchat-android-universal.apk",
                 // Releases published before the stable asset-name rollout use
                 // this filename. Remove when supported releases all use the primary URL.
-                "https://github.com/permissionlesstech/bitchat-android/releases/latest/" +
+                "https://github.com/s73va/x369-android/releases/latest/" +
                     "download/app-universal-release.apk"
             )
         )

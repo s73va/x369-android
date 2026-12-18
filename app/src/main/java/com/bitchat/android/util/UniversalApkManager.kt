@@ -379,7 +379,7 @@ class UniversalApkManager(
             // Always start from the configured source endpoint. If a release changed,
             // If-Range makes the server return 200 and we overwrite the partial.
             .url(endpointUrl)
-            .addHeader("User-Agent", "BitChat-Android")
+            .addHeader("User-Agent", "x369-Android")
             .apply {
                 if (existingBytes > 0L) {
                     addHeader("Range", "bytes=$existingBytes-")
