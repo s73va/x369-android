@@ -29,8 +29,13 @@ class CommandProcessor(
         CommandSuggestion("/pay", emptyList(), "<token> [public]", "send a Cashu ecash token"),
         CommandSuggestion("/slap", emptyList(), "<nickname>", "slap someone with a trout"),
         CommandSuggestion("/unblock", emptyList(), "<nickname>", "unblock a peer"),
-        CommandSuggestion("/w", emptyList(), null, "see who's online")
-    )
+        CommandSuggestion("/w", emptyList(), null, "see who's online"),
+        CommandSuggestion("/wallet", emptyList(), null, "open the x369 sandbox wallet")
+    ).filter { suggestion ->
+        // x369 hides bitchat's Cashu bearer tokens; /pay still works if typed.
+        (suggestion.command != "/pay" || com.bitchat.android.x369.X369Features.CASHU_PAY_SUGGESTION) &&
+            (suggestion.command != "/wallet" || com.bitchat.android.x369.X369Features.SANDBOX_WALLET)
+    }
     
     // MARK: - Command Processing
     
@@ -44,6 +49,11 @@ class CommandProcessor(
             "/m", "/msg" -> handleMessageCommand(parts, meshService, viewModel)
             "/pay" -> handlePayCommand(command, meshService, myPeerID, onSendMessage, viewModel)
             "/w" -> handleWhoCommand(meshService, viewModel)
+            "/wallet" -> if (com.bitchat.android.x369.X369Features.SANDBOX_WALLET) {
+                state.setShowSandboxWallet(true)
+            } else {
+                handleUnknownCommand(cmd)
+            }
             "/clear" -> handleClearCommand()
             "/pass" -> handlePassCommand(parts, myPeerID)
             "/block" -> handleBlockCommand(parts, meshService)
