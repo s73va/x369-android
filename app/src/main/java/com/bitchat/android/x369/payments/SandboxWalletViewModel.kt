@@ -77,6 +77,16 @@ class SandboxWalletViewModel(application: Application) : AndroidViewModel(applic
             onPaid(receipt(Money.display(normalized, asset), note, transfer.id))
         }
 
+    /** Sends USDC from this account to an outside wallet, on-chain (testnet). */
+    fun withdrawUsdc(toAddress: String, amount: String) = perform("Withdrawal sent. It shows on-chain in a minute or two.") { api ->
+        val account = requireAccount()
+        val normalized = requireAmount(amount, account)
+        val to = toAddress.trim()
+        if (to.isEmpty()) throw SandboxApiException("invalid_request", "Enter the wallet address to send to")
+        api.withdrawUsdc(account.id, to, normalized)
+        load(api, account.id)
+    }
+
     fun forgetAccount() {
         store.saveAccount(null, _state.value.asset)
         _state.update { it.copy(account = null, entries = emptyList(), message = null, error = null) }
@@ -133,6 +143,10 @@ class SandboxWalletViewModel(application: Application) : AndroidViewModel(applic
             "unauthorized" -> "The API key was not accepted"
             "account_not_found" -> "That account ID doesn't exist on this server"
             "asset_mismatch" -> "Both accounts must use the same currency for now"
+            "asset_disabled" -> "This server doesn't have that currency switched on"
+            "onchain_deposit_only" -> "Fund USDC by sending testnet USDC to the deposit address"
+            "invalid_address" -> "That doesn't look like a wallet address"
+            "rail_error", "rail_unavailable" -> "The USDC network didn't accept this. Nothing was taken from your balance."
             else -> e.message ?: e.code
         }
     }
