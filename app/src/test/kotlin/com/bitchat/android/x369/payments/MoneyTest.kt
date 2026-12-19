@@ -26,6 +26,8 @@ class MoneyTest {
         assertEquals("12.34", Money.fromMinor(BigInteger.valueOf(1234), SandboxAsset.GBP))
         assertEquals("£25.50", Money.display("25.50", SandboxAsset.GBP))
         assertEquals("-$2.50", Money.display("-2.50", SandboxAsset.USD))
+        assertEquals("1.500000", Money.normalize("1.5", SandboxAsset.USDC))
+        assertEquals("USDC 1.500000", Money.display("1.500000", SandboxAsset.USDC))
     }
 
     @Test

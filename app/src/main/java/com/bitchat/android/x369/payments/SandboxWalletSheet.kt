@@ -2,6 +2,8 @@ package com.bitchat.android.x369.payments
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +46,7 @@ import com.bitchat.android.core.ui.component.sheet.BitchatBottomSheet
  * sheet (a payment receipt or this account's ID), or is null when no
  * conversation can receive it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SandboxWalletSheet(
     onDismiss: () -> Unit,
@@ -63,7 +65,7 @@ fun SandboxWalletSheet(
         ) {
             Text("x369 wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Sandbox: test money only, nothing real moves.",
+                "Sandbox: test money only. USDC is testnet USDC, with no real value.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -77,7 +79,7 @@ fun SandboxWalletSheet(
             val account = state.account
             if (account == null) {
                 Text("Open a test account", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SandboxAsset.entries.forEach { asset ->
                         Button(enabled = !state.busy, onClick = { walletViewModel.openAccount(asset) }) {
                             Text("${asset.code} account")
@@ -89,6 +91,10 @@ fun SandboxWalletSheet(
                 HorizontalDivider()
                 PaySection(account, state.busy) { to, amount, note ->
                     walletViewModel.pay(to, amount, note) { receipt -> onSendToChat?.invoke(receipt) }
+                }
+                if (account.asset == SandboxAsset.USDC.code) {
+                    HorizontalDivider()
+                    WithdrawSection(state.busy, walletViewModel::withdrawUsdc)
                 }
                 HorizontalDivider()
                 HistorySection(account, state.entries)
@@ -172,6 +178,20 @@ private fun AccountSection(
         }
         TextButton(enabled = !busy, onClick = walletViewModel::refresh) { Text("Refresh") }
     }
+    val depositAddress = account.depositAddress
+    if (asset.onChain) {
+        if (depositAddress != null) {
+            Text("Deposit address (${account.chain ?: "testnet"})", style = MaterialTheme.typography.labelMedium)
+            Text(depositAddress, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Send testnet USDC on this network only. It shows here once confirmed; tap Refresh.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(depositAddress)) }) { Text("Copy address") }
+        }
+        return
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -235,6 +255,49 @@ private fun PaySection(account: SandboxAccount, busy: Boolean, onPay: (String, S
                 confirming = false
                 amount = ""
                 note = ""
+            }) { Text("Send") }
+            TextButton(onClick = { confirming = false }) { Text("Cancel") }
+        }
+    }
+}
+
+@Composable
+private fun WithdrawSection(busy: Boolean, onWithdraw: (String, String) -> Unit) {
+    var to by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var confirming by remember { mutableStateOf(false) }
+    val normalized = Money.normalize(amount, SandboxAsset.USDC)
+
+    Text("Send to a wallet", style = MaterialTheme.typography.titleMedium)
+    OutlinedTextField(
+        value = to,
+        onValueChange = { to = it; confirming = false },
+        label = { Text("Wallet address") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = amount,
+        onValueChange = { amount = it; confirming = false },
+        label = { Text("Amount (USDC)") },
+        singleLine = true,
+        isError = amount.isNotBlank() && normalized == null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val ready = !busy && to.isNotBlank() && normalized != null
+    if (!confirming) {
+        OutlinedButton(enabled = ready, onClick = { confirming = true }) { Text("Review send") }
+    } else {
+        Text(
+            "Send ${Money.display(normalized ?: "", SandboxAsset.USDC)} on-chain to ${to.trim().take(10)}…? On-chain sends can't be undone.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = ready, onClick = {
+                onWithdraw(to, amount)
+                confirming = false
+                amount = ""
             }) { Text("Send") }
             TextButton(onClick = { confirming = false }) { Text("Cancel") }
         }

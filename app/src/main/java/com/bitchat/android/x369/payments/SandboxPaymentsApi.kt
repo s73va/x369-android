@@ -20,7 +20,12 @@ data class SandboxAccount(
     val asset: String,
     val name: String,
     val balance: String,
+    /** Set for USDC accounts: send testnet USDC here to fund the account. */
+    val depositAddress: String? = null,
+    val chain: String? = null,
 )
+
+data class UsdcWithdrawal(val id: String, val status: String, val amount: String, val hash: String?)
 
 data class SandboxEntry(
     val transferId: String,
@@ -105,6 +110,27 @@ class SandboxPaymentsApi(
         call("POST", "v1/payments", body, idempotencyKey).toTransfer()
     }
 
+    /** Sends USDC on-chain from a USDC account to an outside wallet address. */
+    suspend fun withdrawUsdc(
+        accountId: String,
+        toAddress: String,
+        amount: String,
+        idempotencyKey: String = UUID.randomUUID().toString(),
+    ): UsdcWithdrawal = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("accountId", accountId)
+            addProperty("toAddress", toAddress)
+            addProperty("amount", amount)
+        }
+        val json = call("POST", "v1/usdc/withdrawals", body, idempotencyKey)
+        UsdcWithdrawal(
+            id = json.get("id").asString,
+            status = json.get("status").asString,
+            amount = json.get("amount").asString,
+            hash = json.get("hash")?.takeIf { !it.isJsonNull }?.asString,
+        )
+    }
+
     private fun call(
         method: String,
         path: String,
@@ -139,6 +165,8 @@ class SandboxPaymentsApi(
         asset = get("asset").asString,
         name = get("name").asString,
         balance = get("balance").asString,
+        depositAddress = get("depositAddress")?.takeIf { !it.isJsonNull }?.asString,
+        chain = get("chain")?.takeIf { !it.isJsonNull }?.asString,
     )
 
     private fun JsonObject.toTransfer() = SandboxTransfer(

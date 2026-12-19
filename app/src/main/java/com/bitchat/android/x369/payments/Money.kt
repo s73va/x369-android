@@ -3,10 +3,17 @@ package com.bitchat.android.x369.payments
 import java.math.BigDecimal
 import java.math.BigInteger
 
-/** Assets the sandbox backend accepts today. Others are switched off server-side. */
+/**
+ * Assets the sandbox backend can accept. USDC is real testnet USDC on a
+ * Blockradar wallet and is only on when the server has Blockradar configured.
+ */
 enum class SandboxAsset(val code: String, val decimals: Int, val symbol: String) {
     GBP("GBP", 2, "£"),
-    USD("USD", 2, "$");
+    USD("USD", 2, "$"),
+    USDC("USDC", 6, "USDC ");
+
+    /** Funded on-chain (deposit address), not with sandbox test money. */
+    val onChain: Boolean get() = this == USDC
 
     companion object {
         fun fromCode(code: String): SandboxAsset? = entries.firstOrNull { it.code == code }

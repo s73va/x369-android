@@ -89,6 +89,28 @@ class SandboxPaymentsApiTest {
         assertTrue(first != second)
     }
 
+    @Test
+    fun `reads a USDC account's deposit address and sends a withdrawal`() = runTest {
+        server.enqueue(
+            json(200, """{"id":"a1","ownerId":"o1","asset":"USDC","name":"USDC account","balance":"10.000000","depositAddress":"0xabc","chain":"base-sepolia","createdAt":"x"}"""),
+        )
+        server.enqueue(json(201, """{"id":"w1","status":"PENDING","amount":"5.000000","hash":null,"asset":"USDC"}"""))
+
+        val account = api.account("a1")
+        assertEquals("0xabc", account.depositAddress)
+        assertEquals("base-sepolia", account.chain)
+        server.takeRequest()
+
+        val withdrawal = api.withdrawUsdc("a1", "0xdef", "5.000000", idempotencyKey = "k1")
+        assertEquals("PENDING", withdrawal.status)
+        assertEquals(null, withdrawal.hash)
+        val request = server.takeRequest()
+        assertEquals("/v1/usdc/withdrawals", request.url.encodedPath)
+        assertEquals("k1", request.headers["Idempotency-Key"])
+        val body = request.body!!.utf8()
+        assertTrue(body, body.contains("\"toAddress\":\"0xdef\""))
+    }
+
     @Test(expected = SandboxApiException::class)
     fun `rejects a server address that is not a URL`() {
         SandboxPaymentsApi("not a url", "k")
