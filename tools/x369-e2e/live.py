@@ -54,7 +54,13 @@ def main():
     phone.get_through_onboarding(s)
     open_wallet(s)
     tap_label(s, "I already have a recovery phrase")
-    phone.type_into(s, "Recovery phrase", PHRASE)
+    tap_label(s, "Recovery phrase")
+    for word in PHRASE.split():  # A slow emulator drops keys from one long "input text".
+        adb(s, "shell", "input", "text", word + "%s")
+    for _ in range(20):
+        if any(PHRASE in n["text"] for n in nodes(s)):
+            break
+        time.sleep(3)
     tap_label(s, "Restore")
     wait_for(s, USDT_ADDRESS, timeout=60, scrolls=0)
     failed = []

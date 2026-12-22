@@ -1,6 +1,7 @@
 package com.bitchat.android.x369.coins
 
 import android.content.Context
+import android.os.SystemClock
 import cash.z.ecc.android.sdk.CloseableSynchronizer
 import cash.z.ecc.android.sdk.SdkSynchronizer
 import cash.z.ecc.android.sdk.Synchronizer
@@ -19,6 +20,7 @@ import co.electriccoin.lightwallet.client.model.LightWalletEndpoint
 import com.bitchat.android.net.TorMode
 import com.bitchat.android.net.TorPreferenceManager
 import java.io.File
+import java.io.IOException
 import java.math.BigDecimal
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
@@ -83,6 +86,14 @@ class ZcashCoinWallet(
 
     private class Open(val synchronizer: CloseableSynchronizer, val account: Account, val overTor: Boolean)
 
+    /** Prompts a regular look at the Tor setting and at whether the connection is back. */
+    private val ticks = flow {
+        while (true) {
+            emit(Unit)
+            delay(TICK_MILLIS)
+        }
+    }
+
     private val opening = Mutex()
     /** Held while a payment is in progress, so that leaving the wallet does not cut it short. */
     private val working = Mutex()
@@ -113,12 +124,21 @@ class ZcashCoinWallet(
     private suspend fun follow(current: Open) {
         val address = current.synchronizer.getCustomUnifiedAddress(current.account, UnifiedAddressRequest.Orchard)
         _status.update { it.copy(address = address) }
+        var lostSince: Long? = null
         combine(
             current.synchronizer.status,
             current.synchronizer.progress,
             current.synchronizer.walletBalances,
-            TorPreferenceManager.modeFlow,
+            ticks,
         ) { state, progress, balances, _ ->
+            // Some errors end the library's sync for good without closing it, so start it again.
+            val now = SystemClock.elapsedRealtime()
+            val lost = if (state == Synchronizer.Status.DISCONNECTED) lostSince ?: now else null
+            lostSince = lost
+            if (lost != null && now - lost > RESTART_MILLIS) {
+                stop()
+                throw IOException("Zcash sync stopped")
+            }
             val balance = balances?.get(current.account.accountUuid)
             val note = when (state) {
                 Synchronizer.Status.SYNCED ->
@@ -246,6 +266,8 @@ class ZcashCoinWallet(
     companion object {
         private const val DECIMALS = 8
         private const val RETRY_MILLIS = 15_000L
+        private const val TICK_MILLIS = 5_000L
+        private const val RESTART_MILLIS = 60_000L
         private const val UNREACHABLE = "Can't reach Zcash testnet. Trying again."
         private val NETWORK = ZcashNetwork.Testnet
 
