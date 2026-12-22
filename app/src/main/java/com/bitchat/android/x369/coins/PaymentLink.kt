@@ -28,6 +28,12 @@ sealed interface PaymentLink {
         private val XMR_REQUEST = Regex(
             "monero:([57][1-9A-HJ-NP-Za-km-z]{94})(?:\\?tx_amount=(\\d{1,9}(?:\\.\\d{1,12})?))?(?![\\w?&=@/])"
         )
+        private val ZEC_REQUEST = Regex(
+            "zcash:(utest1[02-9ac-hj-np-z]{54,990})(?:\\?amount=(\\d{1,8}(?:\\.\\d{1,8})?))?(?![\\w?&=@/])"
+        )
+        private val ZEC_RECEIPT = Regex(
+            Regex.escape(ZcashTestnet.EXPLORER_TX) + "([0-9a-fA-F]{64})(?![0-9a-zA-Z])"
+        )
         private val XMR_RECEIPT = Regex(
             Regex.escape(MoneroStagenet.EXPLORER_TX) + "([0-9a-fA-F]{64})(?![0-9a-zA-Z])"
         )
@@ -35,12 +41,14 @@ sealed interface PaymentLink {
         fun request(coin: Coin, address: String, amount: BigDecimal?): String = when (coin) {
             Coin.USDT -> "ethereum:$address@${StableTestnet.CHAIN_ID}" + if (amount == null) "" else
                 "?value=" + amount.movePointRight(StableTestnet.DECIMALS).toBigIntegerExact()
+            Coin.ZEC -> "zcash:$address" + if (amount == null) "" else "?amount=" + amount.toPlainString()
             Coin.XMR -> "monero:$address" + if (amount == null) "" else "?tx_amount=" + amount.toPlainString()
         }
 
         fun receipt(coin: Coin, txId: String): String = when (coin) {
             Coin.USDT -> StableTestnet.EXPLORER_TX + txId
             Coin.XMR -> MoneroStagenet.EXPLORER_TX + txId
+            Coin.ZEC -> ZcashTestnet.EXPLORER_TX + txId
         }
 
         /** The first payment link in a chat message, or null. */
@@ -64,6 +72,15 @@ sealed interface PaymentLink {
                 val amount = match.groupValues[2].takeIf(String::isNotEmpty)
                     ?.let { Coin.XMR.parseAmount(it) ?: return null }
                 return Request(Coin.XMR, address, amount, match.value)
+            }
+            ZEC_REQUEST.find(text)?.let { match ->
+                val address = ZcashAddress.normalize(match.groupValues[1]) ?: return null
+                val amount = match.groupValues[2].takeIf(String::isNotEmpty)
+                    ?.let { Coin.ZEC.parseAmount(it) ?: return null }
+                return Request(Coin.ZEC, address, amount, match.value)
+            }
+            ZEC_RECEIPT.find(text)?.let { match ->
+                return Receipt(Coin.ZEC, match.groupValues[1].lowercase(java.util.Locale.ROOT), match.value)
             }
             XMR_RECEIPT.find(text)?.let { match ->
                 return Receipt(Coin.XMR, match.groupValues[1].lowercase(java.util.Locale.ROOT), match.value)

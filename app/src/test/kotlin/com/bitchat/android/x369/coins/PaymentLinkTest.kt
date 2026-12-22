@@ -76,4 +76,26 @@ class PaymentLinkTest {
         assertNull(PaymentLink.find("monero:${monero.replace("BWp", "BWq")}"))
         assertNull(PaymentLink.find("monero:$monero?tx_payment_id=1"))
     }
+
+    @Test
+    fun `Zcash requests and receipts survive the trip through chat`() {
+        // Made up: correct prefix and checksum around random data.
+        val zcash = "utest1" +
+            "w5tuln6cu9yxmc2vcsalnhck93rxh0qat4j05959m7wmvjhr3q2k3r99hvzuh996mp5fqlydhma9xcyp" +
+            "9kas77yftk2cyhexg0dgec0dae25xgtcq7rtpa3z3k66dlf9zy4aht"
+        val request = PaymentLink.find(
+            CoinWalletViewModel.requestMessage(Coin.ZEC, zcash, BigDecimal("0.1"))
+        ) as PaymentLink.Request
+        assertEquals(Coin.ZEC, request.coin)
+        assertEquals(zcash, request.address)
+        assertEquals("0.1", request.amount?.toPlainString())
+
+        val id = "ab".repeat(32)
+        val receipt = PaymentLink.find(CoinWalletViewModel.receiptMessage(Coin.ZEC, BigDecimal.ONE, id))
+        assertEquals(Coin.ZEC, (receipt as PaymentLink.Receipt).coin)
+
+        assertNull(PaymentLink.find("zcash:${zcash.dropLast(1)}q"))
+        assertNull(PaymentLink.find("zcash:${zcash.replace("utest1", "u1")}"))
+        assertNull(PaymentLink.find("zcash:$zcash?amount=1&memo=x"))
+    }
 }

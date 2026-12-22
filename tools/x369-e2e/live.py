@@ -2,7 +2,7 @@
 """One emulator against the real public test networks, with Tor on as shipped.
 
 Restores a well-known published test phrase, so nothing here is secret, and
-checks that both networks answer and that Monero finishes scanning.
+checks that every network answers and that Monero and Zcash finish scanning.
 """
 import os
 import sys
@@ -24,7 +24,7 @@ def wait_for_balance(serial, code, timeout):
     while time.time() < end:
         texts = [n["text"] for n in nodes(serial)]
         shown = [t for t in texts if t.endswith(f" {code}") and t[0].isdigit()]
-        pending = [t for t in texts if "Can't reach" in t or "Syncing" in t or "Checking" in t]
+        pending = [t for t in texts if "Can't reach" in t or "Syncing" in t or "Opening" in t]
         log(f"{code}: {shown or 'no balance yet'} {pending}")
         if shown and not pending:
             return shown[0]
@@ -50,11 +50,14 @@ def main():
     tap_label(s, "Restore")
     wait_for(s, USDT_ADDRESS, timeout=60, scrolls=0)
     failed = []
-    for code, timeout, address in (("USDT", 180, USDT_ADDRESS), ("XMR", 900, XMR_ADDRESS)):
+    for code, timeout, address in (("USDT", 180, USDT_ADDRESS), ("ZEC", 900, None), ("XMR", 900, XMR_ADDRESS)):
         tap_label(s, code, scrolls=0)
         try:
             log(f"{code} live balance: {wait_for_balance(s, code, timeout)}")
-            wait_for(s, address, timeout=10, scrolls=0)
+            if address:
+                wait_for(s, address, timeout=10, scrolls=0)
+            else:
+                log(f"{code} address: {[n['text'] for n in nodes(s) if n['text'].startswith('utest1')]}")
         except RuntimeError as e:
             log(f"FAILED {e}")
             failed.append(code)

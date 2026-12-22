@@ -80,7 +80,7 @@ object MoneroKeys {
 class MoneroCoinWallet(
     private val context: Context,
     private val spendKey: ByteArray,
-    private val birthday: MoneroBirthday,
+    private val birthday: WalletBirthday,
     private val client: () -> OkHttpClient,
 ) : CoinWallet {
     override val coin = Coin.XMR
@@ -100,19 +100,19 @@ class MoneroCoinWallet(
         while (true) {
             try {
                 val wallet = open().wallet
+                _status.update { it.copy(note = SYNCING) }
                 coroutineScope {
                     val updates = launch { wallet.ledger().collect(::show) }
                     try {
                         while (true) {
                             // Follow the current Tor setting.
                             open?.node?.httpClient = nodeClient()
-                            _status.update { it.copy(note = it.note ?: "Checking for new payments…") }
                             // Cancelling the refresh only pauses it, so progress is kept between turns.
                             val result = withTimeoutOrNull(SYNC_SLICE_MILLIS) { wallet.awaitRefresh() }
                             wallet.save()
                             _status.update {
                                 it.copy(note = when {
-                                    result == null -> "Syncing. This can take a few minutes the first time."
+                                    result == null -> SYNCING
                                     result.isError() -> UNREACHABLE
                                     else -> null
                                 })
@@ -282,16 +282,10 @@ class MoneroCoinWallet(
         private const val SYNC_SLICE_MILLIS = 20_000L
         private const val REFRESH_MILLIS = 15_000L
         private const val TX_ID_WAIT_MILLIS = 30_000L
+        private const val SYNCING = "Syncing. This can take a few minutes the first time."
         private const val UNREACHABLE = "Can't reach Monero stagenet. Trying again."
 
         internal fun walletFile(context: Context) =
             File(context.applicationContext.filesDir, "x369_coins/monero.wallet")
     }
-}
-
-/** Where to start scanning. Without one, Monero would read every block since 2018. */
-interface MoneroBirthday {
-    val earliestEpochSecond: Long
-    /** The remembered height, or [current] when this wallet was made just now, or null if unknown. */
-    fun startHeight(current: () -> Int): Int?
 }

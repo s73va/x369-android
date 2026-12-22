@@ -14,7 +14,7 @@ data class SentPayment(val coin: Coin, val txId: String, val amount: String, val
  * Holds the recovery phrase, encrypted with a key kept in Android's Keystore.
  * It never leaves the phone, and app backups are already switched off.
  */
-class CoinVault(private val prefs: SharedPreferences) : MoneroBirthday {
+class CoinVault(private val prefs: SharedPreferences) : WalletBirthday {
     val phrase: String? get() = prefs.getString(KEY_PHRASE, null)
     val backedUp: Boolean get() = prefs.getBoolean(KEY_BACKED_UP, false)
 
@@ -35,11 +35,13 @@ class CoinVault(private val prefs: SharedPreferences) : MoneroBirthday {
     override val earliestEpochSecond: Long
         get() = if (prefs.getBoolean(KEY_RESTORED, true)) EDITION_EPOCH else prefs.getLong(KEY_CREATED, EDITION_EPOCH)
 
+    override val justCreated: Boolean
+        get() = !prefs.getBoolean(KEY_RESTORED, true) &&
+            System.currentTimeMillis() / 1000 - prefs.getLong(KEY_CREATED, 0) in 0..NEW_WALLET_SECONDS
+
     override fun startHeight(current: () -> Int): Int? {
         prefs.getInt(KEY_MONERO_HEIGHT, 0).takeIf { it > 0 }?.let { return it }
-        val age = System.currentTimeMillis() / 1000 - prefs.getLong(KEY_CREATED, 0)
-        // Later than this, coins could already have arrived below the current height.
-        if (prefs.getBoolean(KEY_RESTORED, true) || age !in 0..NEW_WALLET_SECONDS) return null
+        if (!justCreated) return null
         val height = runCatching(current).getOrNull()?.minus(1)?.takeIf { it > 0 } ?: return null
         prefs.edit().putInt(KEY_MONERO_HEIGHT, height).apply()
         return height
@@ -56,12 +58,14 @@ class CoinVault(private val prefs: SharedPreferences) : MoneroBirthday {
     }
 
     fun openWallets(context: Context): List<CoinWallet> {
-        val root = HdKey.fromSeed(RecoveryPhrase.toSeed(checkNotNull(phrase)))
+        val seed = RecoveryPhrase.toSeed(checkNotNull(phrase))
+        val root = HdKey.fromSeed(seed)
         return listOf(
             UsdtWallet(
                 root.derive("m/44'/60'/0'/0/0").privateKey,
                 EvmRpc(StableTestnet.rpcUrl, OkHttpProvider::httpClient),
             ),
+            ZcashCoinWallet(context.applicationContext, seed, this),
             MoneroCoinWallet(context.applicationContext, MoneroKeys.spendKey(root), this, OkHttpProvider::httpClient),
         )
     }
@@ -97,7 +101,8 @@ class CoinVault(private val prefs: SharedPreferences) : MoneroBirthday {
             CoinWalletLauncher.walletWiped()
             val moneroFile = MoneroCoinWallet.walletFile(context)
             val moneroGone = !moneroFile.exists() || moneroFile.delete()
-            return moneroGone && context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
+            val zcashGone = ZcashCoinWallet.eraseFiles(context)
+            return moneroGone && zcashGone && context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
         }
     }
 }

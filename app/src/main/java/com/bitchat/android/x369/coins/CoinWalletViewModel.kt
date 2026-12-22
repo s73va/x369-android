@@ -53,6 +53,7 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
                     wallets.forEach(CoinWallet::close)
                     // A sync that was finishing may have saved again after the wipe.
                     MoneroCoinWallet.walletFile(getApplication()).delete()
+                    ZcashCoinWallet.eraseFiles(getApplication())
                 }
                 vault = null
                 wallets = emptyList()
@@ -151,8 +152,8 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
                 PaymentStatus.FAILED -> it.copy(error = "This payment failed. No ${coin.code} arrived.")
                 PaymentStatus.NOT_FOUND -> it.copy(error = when (coin) {
                     Coin.USDT -> "${coin.network} has no record of this payment."
-                    // Monero is private: a wallet can only see payments that involve it.
-                    Coin.XMR -> "This wallet hasn't seen that payment. It may still be syncing."
+                    // These are private: a wallet can only see payments that involve it.
+                    Coin.XMR, Coin.ZEC -> "This wallet hasn't seen that payment. It may still be syncing."
                 })
             }
         }

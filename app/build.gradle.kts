@@ -120,6 +120,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+        isCoreLibraryDesugaringEnabled = true // Needed by the Zcash library
     }
     buildFeatures {
         compose = true
@@ -217,7 +218,11 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     
     // Coin wallets
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.monero.wallet.sdk)
+    implementation(libs.zcash.android.sdk)
+    implementation(libs.zcash.android.backend)
+    implementation(libs.zcash.lightwallet.client)
 
     // Testing
     testImplementation(libs.bundles.testing)

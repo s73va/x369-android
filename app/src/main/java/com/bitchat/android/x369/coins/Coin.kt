@@ -16,7 +16,9 @@ enum class Coin(val code: String, val title: String, val network: String, val di
      */
     USDT("USDT", "Tether", "Stable testnet", 6),
 
-    XMR("XMR", "Monero", "Monero stagenet", 12);
+    XMR("XMR", "Monero", "Monero stagenet", 12),
+
+    ZEC("ZEC", "Zcash", "Zcash testnet", 8);
 
     /** [text] as an exact amount, or null unless it is positive and within the coin's decimals. */
     fun parseAmount(text: String): BigDecimal? {
@@ -35,6 +37,7 @@ enum class Coin(val code: String, val title: String, val network: String, val di
     val faucet: String get() = when (this) {
         USDT -> StableTestnet.FAUCET
         XMR -> MoneroStagenet.FAUCET
+        ZEC -> ZcashTestnet.FAUCET
     }
 
     private companion object {
@@ -54,6 +57,13 @@ object MoneroStagenet {
     const val NODE = "https://xmr.nodely.dev:38089"
     const val EXPLORER_TX = "https://stagenet.xmrchain.net/tx/"
     const val FAUCET = "https://faucet-stagenet.xmr.nodely.dev/"
+}
+
+object ZcashTestnet {
+    const val HOST = "testnet.zec.rocks"
+    const val PORT = 443
+    const val EXPLORER_TX = "https://testnet.zcashexplorer.app/transactions/"
+    const val FAUCET = "https://zcashfaucet.jinolabs.xyz/"
 }
 
 sealed interface SendResult {
@@ -100,4 +110,13 @@ interface CoinWallet {
     suspend fun check(txId: String): PaymentCheck
     /** Releases background resources when the wallet is erased. */
     fun close() {}
+}
+
+/** Where to start scanning. Without one, Monero and Zcash would read years of blocks. */
+interface WalletBirthday {
+    val earliestEpochSecond: Long
+    /** True while the wallet is so new that nobody can have paid it yet. */
+    val justCreated: Boolean
+    /** Monero's remembered starting height, or [current] when [justCreated], or null if unknown. */
+    fun startHeight(current: () -> Int): Int?
 }
