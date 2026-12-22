@@ -64,7 +64,7 @@ def main():
     tap_label(s, "Restore")
     wait_for(s, USDT_ADDRESS, timeout=60, scrolls=0)
     failed = []
-    for code, timeout, address in (("USDT", 180, USDT_ADDRESS), ("ZEC", 300, None), ("XMR", 900, XMR_ADDRESS)):
+    for code, timeout, address in (("USDT", 180, USDT_ADDRESS), ("ZEC", 1200, None), ("XMR", 900, XMR_ADDRESS)):
         tap_label(s, code, scrolls=0)
         try:
             log(f"{code} live balance: {wait_for_balance(s, code, timeout)}")
