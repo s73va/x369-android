@@ -23,7 +23,17 @@ env:
 
 jobs:
   two-phones:
-    name: Two emulators, one USDT payment
+    name: ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: Two phones, one USDT payment
+            script: coins.py emulator-5554 emulator-5556
+            gradle: -Px369UsdtRpc=http://10.0.2.2:8545
+          - suite: Real test networks
+            script: live.py emulator-5554
+            gradle: ""
     runs-on: ubuntu-24.04
     timeout-minutes: 90
 
@@ -58,10 +68,7 @@ jobs:
 
       - name: Build debug APK
         # The emulator reaches the runner at 10.0.2.2.
-        run: |
-          ./gradlew :app:assembleDebug
-          mkdir "$RUNNER_TEMP/live" && cp app/build/outputs/apk/debug/*x86_64*.apk "$RUNNER_TEMP/live/app.apk"
-          ./gradlew :app:assembleDebug -Px369UsdtRpc=http://10.0.2.2:8545
+        run: ./gradlew :app:assembleDebug ${{ matrix.gradle }}
 
       - name: Enable KVM
         run: |
@@ -125,20 +132,11 @@ jobs:
       - name: Let both phones settle
         run: sleep 60
 
-      - name: Phone A pays phone B
-        timeout-minutes: 20
+      - name: Run ${{ matrix.script }}
+        timeout-minutes: 45
         env:
           E2E_OUT: ${{ runner.temp }}/e2e
-        run: python3 tools/x369-e2e/coins.py emulator-5554 emulator-5556
-
-      - name: Wallet against the public test networks, over Tor
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        env:
-          E2E_OUT: ${{ runner.temp }}/e2e
-        run: |
-          adb -s emulator-5554 install -r -g "$RUNNER_TEMP/live/app.apk"
-          python3 tools/x369-e2e/live.py emulator-5554
+        run: python3 tools/x369-e2e/${{ matrix.script }}
 
       - name: Collect logs
         if: always()
@@ -158,7 +156,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: x369-coins-e2e
+          name: x369-coins-e2e-${{ strategy.job-index }}
           path: ${{ runner.temp }}/e2e
 
       # Small copies in the log, for anyone who can read logs but not download artifacts.

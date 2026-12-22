@@ -34,6 +34,14 @@ def wait_for_balance(serial, code, timeout):
     raise RuntimeError(f"{code} did not finish syncing")
 
 
+def app_log(serial, words, lines=60):
+    """The app's own recent log lines that mention any of these words."""
+    pid = adb(serial, "shell", "pidof", PKG, check=False).strip()
+    out = adb(serial, "logcat", "-d", f"--pid={pid}", check=False).splitlines()
+    for line in [x for x in out if any(w in x.lower() for w in words)][-lines:]:
+        log(line[:400])
+
+
 def main():
     os.makedirs(phone.OUT, exist_ok=True)
     s = sys.argv[1]
@@ -50,7 +58,7 @@ def main():
     tap_label(s, "Restore")
     wait_for(s, USDT_ADDRESS, timeout=60, scrolls=0)
     failed = []
-    for code, timeout, address in (("USDT", 180, USDT_ADDRESS), ("ZEC", 900, None), ("XMR", 900, XMR_ADDRESS)):
+    for code, timeout, address in (("USDT", 180, USDT_ADDRESS), ("ZEC", 300, None), ("XMR", 900, XMR_ADDRESS)):
         tap_label(s, code, scrolls=0)
         try:
             log(f"{code} live balance: {wait_for_balance(s, code, timeout)}")
@@ -61,7 +69,20 @@ def main():
         except RuntimeError as e:
             log(f"FAILED {e}")
             failed.append(code)
+            if code == "ZEC":
+                app_log(s, ("zcash", "twig", "lightwallet", "processor", "tor", "grpc"))
         shot(s, f"live-{code}")
+    if "ZEC" in failed:
+        phone.use_tor(s, PKG, False)
+        phone.get_through_onboarding(s)
+        open_wallet(s)
+        tap_label(s, "ZEC", scrolls=0)
+        try:
+            log(f"ZEC without Tor: {wait_for_balance(s, 'ZEC', 600)}")
+        except RuntimeError as e:
+            log(f"FAILED without Tor too: {e}")
+            app_log(s, ("zcash", "twig", "lightwallet", "processor", "tor", "grpc"))
+        shot(s, "live-ZEC-no-tor")
     if failed:
         raise RuntimeError(f"not working live: {failed}")
     log("PASS")
