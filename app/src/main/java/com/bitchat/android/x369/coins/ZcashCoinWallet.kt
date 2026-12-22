@@ -70,10 +70,7 @@ object ZcashAddress {
 /**
  * Shielded Zcash held on this phone. The phone scans the chain itself, so the
  * public server never learns the balance or which payments belong to it.
- *
- * With Tor on, lookups about this wallet and its payments go through the Zcash
- * library's own Tor connection. The library always downloads the public blocks
- * directly, which shows the server that this phone uses Zcash, and no more.
+ * With Tor on, all of its traffic goes through [ZcashOverTor].
  */
 class ZcashCoinWallet(
     private val context: Context,
@@ -141,8 +138,7 @@ class ZcashCoinWallet(
             }
             val balance = balances?.get(current.account.accountUuid)
             val note = when (state) {
-                Synchronizer.Status.SYNCED ->
-                    if (current.overTor) "Zcash blocks are downloaded directly, not through Tor." else null
+                Synchronizer.Status.SYNCED -> null
                 Synchronizer.Status.DISCONNECTED -> UNREACHABLE
                 else -> "Syncing, ${progress.toPercentage()}% done."
             }
@@ -224,6 +220,7 @@ class ZcashCoinWallet(
         open?.let { if (it.overTor == overTor) return it }
         stop()
         withContext(Dispatchers.IO) {
+            ZcashOverTor.install()
             val app = context.applicationContext
             val ready = File(dataDir(app), "x369-ready")
             val exists = ready.exists()
@@ -242,7 +239,7 @@ class ZcashCoinWallet(
                     else -> WalletInitMode.RestoreWallet
                 },
                 zcashNetwork = NETWORK,
-                isTorEnabled = overTor,
+                isTorEnabled = false, // Handled by ZcashOverTor.
                 isExchangeRateEnabled = false,
             )
             try {

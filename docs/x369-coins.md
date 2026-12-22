@@ -11,9 +11,9 @@ Everything runs on test networks. No coin here is worth money.
 | ZEC | Zcash testnet, shielded only | The phone scans blocks from a public server |
 | XMR | Monero stagenet | The phone scans blocks from a public node |
 
-All traffic follows the app's Tor switch, with one exception: the Zcash library
-always downloads the public blocks directly. That shows the server that the
-phone uses Zcash, but not its balance or payments.
+All traffic follows the app's Tor switch. The Zcash library's own Tor mode only
+works with its maker's servers, so `ZcashOverTor.kt` routes it through bitchat's
+Tor instead.
 
 One 24-word BIP-39 phrase holds every coin:
 
