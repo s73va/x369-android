@@ -204,10 +204,10 @@ jobs:
           export PROGRESS_LOG="$RUNNER_TEMP/progress.jsonl"
           claude -p "Read BRIEF.md, then do the mission until both report files are written. PERSONA=$PERSONA. You are: $PROFILE Your goal: $GOAL Your phone: $(jq -r .name <<< "$DEVICE"). Your folder: results/$PERSONA/." \
             --model sonnet --max-turns 300 --max-budget-usd 3 --output-format json \
-            --permission-mode dontAsk --tools "Bash,Read,Write" \
+            --strict-mcp-config --setting-sources "" --permission-mode dontAsk --tools "Bash,Read,Write" \
             --allowedTools "Bash(./phone *),Read(./BRIEF.md),Read(./results/**),Write(./results/**)" \
             --system-prompt "$(cat "$MAT_DIR/SYSTEM_PROMPT.md")" \
-            > results/agent-output.json 2> results/agent-errors.txt || true
+            > results/agent-output.json 2> results/agent-errors.txt < /dev/null || true
           python3 "$MAT_DIR/scripts/agent_status.py" results/agent-output.json results/agent-errors.txt "$PERSONA" || true
           test -s "results/$PERSONA/report.md"
 
