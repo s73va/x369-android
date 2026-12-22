@@ -24,7 +24,7 @@ class ZcashOverTorTest {
 
     @Before fun install() {
         // The computer running the test may have a proxy of its own.
-        ProxySelector.setDefault(ProxySelector.of(null))
+        ProxySelector.setDefault(null)
         ZcashOverTor.install()
     }
 
