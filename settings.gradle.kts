@@ -10,6 +10,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // The Zcash library's releases since the NU8 network upgrade are only published here.
+        // The versions are pinned to one upload, and their checksums are verified.
+        maven("https://central.sonatype.com/repository/maven-snapshots/") {
+            mavenContent { snapshotsOnly() }
+            content { includeGroup("com.zodl.android") }
+        }
     }
 }
 

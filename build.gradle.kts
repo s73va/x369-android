@@ -16,6 +16,9 @@ subprojects {
     dependencyLocking {
         lockAllConfigurations()
         lockMode.set(LockMode.STRICT)
+        // Lock files can't hold a fixed snapshot upload. The version catalog pins it instead,
+        // and verification-metadata.xml pins its checksums.
+        ignoredDependencies.add("com.zodl.android:*")
     }
 
     pluginManager.withPlugin("com.android.application") {

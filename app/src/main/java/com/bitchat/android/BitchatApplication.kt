@@ -1,6 +1,7 @@
 package com.bitchat.android
 
 import android.app.Application
+import android.os.Process
 import com.bitchat.android.nostr.RelayDirectory
 import com.bitchat.android.ui.theme.ThemePreferenceManager
 import com.bitchat.android.net.ArtiTorManager
@@ -12,6 +13,10 @@ class BitchatApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // The Monero library runs its native code in a process with no permissions or files.
+        // Nothing below works there, and none of it is needed.
+        if (Process.myUid() % UIDS_PER_USER >= FIRST_ISOLATED_UID) return
 
         // Start the single process-wide power policy before transport components are constructed.
         com.bitchat.android.mesh.PowerManager.getInstance(this).start()
@@ -80,5 +85,11 @@ class BitchatApplication : Application() {
         try { com.bitchat.android.service.MeshForegroundService.start(this) } catch (_: Exception) { }
 
         // TorManager already initialized above
+    }
+
+    private companion object {
+        // Process.isIsolated() needs Android 9; these ranges are the same on every version.
+        const val UIDS_PER_USER = 100_000
+        const val FIRST_ISOLATED_UID = 90_000
     }
 }

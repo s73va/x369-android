@@ -33,7 +33,8 @@ android {
     if (releaseUiTests) testBuildType = "release"
 
     defaultConfig {
-        applicationId = "com.s73va.x369"
+        // Installs next to the business build instead of replacing it.
+        applicationId = "com.s73va.x369.coins"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 42
@@ -43,6 +44,10 @@ android {
             "GITHUB_RELEASE_CERT_SHA256",
             "\"$normalizedGithubReleaseCertSha256\""
         )
+
+        // Overridable so tests can point the wallet at a local chain.
+        val usdtRpc = providers.gradleProperty("x369UsdtRpc").orElse("https://rpc.testnet.stable.xyz")
+        buildConfigField("String", "X369_USDT_RPC", "\"${usdtRpc.get()}\"")
 
         testInstrumentationRunner = if (composerUiTests) {
             "com.bitchat.android.ui.ComposerPanicTestRunner"
@@ -115,6 +120,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+        isCoreLibraryDesugaringEnabled = true // Needed by the Zcash library
     }
     buildFeatures {
         compose = true
@@ -211,6 +217,13 @@ dependencies {
     // EXIF orientation handling for images
     implementation(libs.androidx.exifinterface)
     
+    // Coin wallets
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+    implementation(libs.monero.wallet.sdk)
+    implementation(libs.zcash.android.sdk)
+    implementation(libs.zcash.android.backend)
+    implementation(libs.zcash.lightwallet.client)
+
     // Testing
     testImplementation(libs.bundles.testing)
     testImplementation(platform(libs.androidx.compose.bom))

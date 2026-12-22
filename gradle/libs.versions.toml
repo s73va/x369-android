@@ -3,7 +3,7 @@
 agp = "9.3.1"
 kotlin = "2.4.10"
 compileSdk = "37"
-minSdk = "26" # API 26 for proper BLE support
+minSdk = "27" # Needed by the Zcash library
 targetSdk = "37"
 buildTools = "37.0.0"
 
@@ -76,6 +76,12 @@ espresso = "3.7.0"
 mockito-kotlin = "6.3.0"
 mockito-core = "5.23.0"
 roboelectric = "4.15" # 4.16+ drops the AndroidKeyStore shim; breaks EncryptionServiceTest
+
+# Coin wallets (x369 Coins edition). GPL-3.0: see docs/x369-coins.md
+monero-wallet-sdk = "1.0.0"
+desugar-jdk-libs = "2.1.5"
+# AGPL-3.0. One fixed upload of 9.0.0, the first release line that follows the NU8 upgrade.
+zcash-android-sdk = "9.0.0-20261218.175159-1"
 
 [libraries]
 # AndroidX Core
@@ -152,6 +158,13 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
 mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkit-barcode" }
+
+# Coin wallets
+monero-wallet-sdk = { module = "im.molly:monero-wallet-sdk", version.ref = "monero-wallet-sdk" }
+desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar-jdk-libs" }
+zcash-android-sdk = { module = "com.zodl.android:zcash-android-sdk", version.ref = "zcash-android-sdk" }
+zcash-android-backend = { module = "com.zodl.android:zcash-android-backend", version.ref = "zcash-android-sdk" }
+zcash-lightwallet-client = { module = "com.zodl.android:lightwallet-client", version.ref = "zcash-android-sdk" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }

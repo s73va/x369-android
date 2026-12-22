@@ -10,5 +10,8 @@ object X369Features {
     const val CASHU_PAY_SUGGESTION = false
 
     /** The x369 sandbox wallet, opened with `/wallet`. */
-    const val SANDBOX_WALLET = true
+    const val SANDBOX_WALLET = false
+
+    /** The self-custody coin wallet (test networks). Takes over `/wallet` in this edition. */
+    const val COIN_WALLET = true
 }
