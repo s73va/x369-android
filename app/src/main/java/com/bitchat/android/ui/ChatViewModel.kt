@@ -1575,6 +1575,11 @@ class ChatViewModel(
         
         // Clear all cryptographic data
         if (!clearAllCryptographicData()) wipeComplete = false
+        try {
+            if (!com.bitchat.android.x369.coins.CoinVault.wipe(getApplication())) wipeComplete = false
+        } catch (_: Exception) {
+            wipeComplete = false
+        }
         
         // Clear all notifications
         notificationManager.clearAllNotifications(removeConversationShortcuts = true)

@@ -33,7 +33,8 @@ android {
     if (releaseUiTests) testBuildType = "release"
 
     defaultConfig {
-        applicationId = "com.s73va.x369"
+        // Installs next to the business build instead of replacing it.
+        applicationId = "com.s73va.x369.coins"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 42
@@ -43,6 +44,10 @@ android {
             "GITHUB_RELEASE_CERT_SHA256",
             "\"$normalizedGithubReleaseCertSha256\""
         )
+
+        // Overridable so tests can point the wallet at a local chain.
+        val usdtRpc = providers.gradleProperty("x369UsdtRpc").orElse("https://rpc.testnet.stable.xyz")
+        buildConfigField("String", "X369_USDT_RPC", "\"${usdtRpc.get()}\"")
 
         testInstrumentationRunner = if (composerUiTests) {
             "com.bitchat.android.ui.ComposerPanicTestRunner"

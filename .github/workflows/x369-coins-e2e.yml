@@ -1,0 +1,169 @@
+name: x369 Coins two-phone payment
+
+# Boots two Android emulators, starts a throwaway local chain, and has phone A
+# pay phone B with the coin wallet. See tools/x369-e2e/coins.py.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-pibbpp]
+    paths-ignore: ["**.md"]
+
+concurrency:
+  group: x369-coins-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SETUP_JAVA_VERSION: 21.0.11+10.0.LTS
+  SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+  ANDROID_AVD_HOME: /home/runner/x369-avd
+
+jobs:
+  two-phones:
+    name: Two emulators, one USDT payment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Start the local chain
+        run: |
+          mkdir -p "$RUNNER_TEMP/chain" && cd "$RUNNER_TEMP/chain"
+          npm install --no-audit --no-fund --ignore-scripts @foundry-rs/anvil-linux-amd64@1.7.1
+          nohup node_modules/@foundry-rs/anvil-linux-amd64/bin/anvil --chain-id 2201 --port 8545 > "$RUNNER_TEMP/chain.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fs -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' http://127.0.0.1:8545 && exit 0
+            sleep 1
+          done
+          exit 1
+
+      - name: Set up pinned JDK
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.SETUP_JAVA_VERSION }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
+
+      - name: Build debug APK
+        # The emulator reaches the runner at 10.0.2.2.
+        run: ./gradlew :app:assembleDebug -Px369UsdtRpc=http://10.0.2.2:8545
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install emulator and system image
+        run: |
+          sdkm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkm" --licenses > /dev/null || true
+          "$sdkm" --install emulator platform-tools "$SYSTEM_IMAGE" > /dev/null
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Boot two emulators
+        timeout-minutes: 15
+        run: |
+          set -x
+          ls -l /dev/kvm
+          avdm="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          trap 'echo "--- phone A emulator log"; tail -n 60 "$RUNNER_TEMP/emuA.log"; echo "--- phone B emulator log"; tail -n 60 "$RUNNER_TEMP/emuB.log"; adb devices' EXIT
+          mkdir -p "$ANDROID_AVD_HOME"
+          for n in phoneA phoneB; do
+            echo no | "$avdm" create avd -n "$n" -k "$SYSTEM_IMAGE" -d pixel_6 -p "$ANDROID_AVD_HOME/$n.avd" --force
+            cfg="$ANDROID_AVD_HOME/$n.avd/config.ini"
+            echo "hw.keyboard=yes" >> "$cfg"
+            echo "hw.ramSize=2048" >> "$cfg"
+          done
+          nohup emulator -avd phoneA -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 > "$RUNNER_TEMP/emuA.log" 2>&1 &
+          nohup emulator -avd phoneB -port 5556 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 > "$RUNNER_TEMP/emuB.log" 2>&1 &
+          for s in emulator-5554 emulator-5556; do
+            timeout 600 adb -s "$s" wait-for-device
+            timeout 600 bash -c "until [ \"\$(adb -s $s shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 5; done"
+            echo "$s booted"
+          done
+
+      - name: Install app and pre-grant permissions
+        run: |
+          apk="$(ls app/build/outputs/apk/debug/*x86_64*.apk | head -n1)"
+          echo "Installing $apk"
+          for s in emulator-5554 emulator-5556; do
+            adb -s "$s" shell settings put global window_animation_scale 0
+            adb -s "$s" shell settings put global transition_animation_scale 0
+            adb -s "$s" shell settings put global animator_duration_scale 0
+            # No on-screen keyboard: it covers the wallet sheet, and swipes over it
+            # glide-type into fields. adb "input text" does not need it.
+            adb -s "$s" shell settings put secure show_ime_with_hard_keyboard 0 || true
+            for ime in $(adb -s "$s" shell ime list -s | tr -d '\r'); do adb -s "$s" shell ime disable "$ime" || true; done
+            adb -s "$s" shell cmd location set-location-enabled true || true
+            adb -s "$s" shell cmd bluetooth_manager enable || true
+            adb -s "$s" install -r -g "$apk"
+            for p in BLUETOOTH_SCAN BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do
+              adb -s "$s" shell pm grant com.s73va.x369.coins "android.permission.$p" || true
+            done
+            adb -s "$s" shell dumpsys deviceidle whitelist +com.s73va.x369.coins || true
+            adb -s "$s" shell monkey -p com.s73va.x369.coins -c android.intent.category.LAUNCHER 1
+          done
+          sleep 15
+
+      - name: Let both phones settle
+        run: sleep 60
+
+      - name: Phone A pays phone B
+        timeout-minutes: 20
+        env:
+          E2E_OUT: ${{ runner.temp }}/e2e
+        run: python3 tools/x369-e2e/coins.py emulator-5554 emulator-5556
+
+      - name: Collect logs
+        if: always()
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          adb devices || true
+          for s in emulator-5554 emulator-5556; do
+            timeout 30 adb -s "$s" exec-out screencap -p > "$RUNNER_TEMP/e2e/final-$s.png" || true
+            timeout 30 adb -s "$s" logcat -d -s AndroidRuntime:E > "$RUNNER_TEMP/e2e/crash-$s.txt" || true
+          done
+          cp "$RUNNER_TEMP"/emu*.log "$RUNNER_TEMP/e2e/" || true
+          cp "$RUNNER_TEMP/chain.log" "$RUNNER_TEMP/e2e/" || true
+          cat "$RUNNER_TEMP"/e2e/crash-*.txt || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: x369-coins-e2e
+          path: ${{ runner.temp }}/e2e
+
+      # Small copies in the log, for anyone who can read logs but not download artifacts.
+      - name: Print screenshots
+        if: always()
+        run: |
+          pip install --quiet --break-system-packages pillow
+          python3 - "$RUNNER_TEMP/e2e" <<'PY'
+          import base64, glob, io, os, sys
+          from PIL import Image
+          for path in sorted(glob.glob(sys.argv[1] + "/*.png")):
+              try:
+                  image = Image.open(path).convert("RGB")
+              except OSError:
+                  continue
+              image.thumbnail((540, 1200))
+              out = io.BytesIO()
+              image.save(out, "JPEG", quality=70)
+              print(f"SHOT {os.path.basename(path)} {base64.b64encode(out.getvalue()).decode()}")
+          PY

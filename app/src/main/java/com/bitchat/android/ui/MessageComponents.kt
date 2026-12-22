@@ -741,6 +741,33 @@ private fun SpamVerdict.debugLabel(): String = when (this) {
         return
     }
 
+    val paymentLink = remember(message.content) {
+        com.bitchat.android.x369.coins.PaymentLink.find(message.content)
+            .takeIf { com.bitchat.android.x369.X369Features.COIN_WALLET }
+    }
+    if (paymentLink != null && message.sender != "system") {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextMessageLayout(
+                message = message,
+                currentUserNickname = currentUserNickname,
+                meshService = meshService,
+                mentionPeerIdentities = mentionPeerIdentities,
+                colorScheme = colorScheme,
+                timeFormatter = timeFormatter,
+                showSender = showSender,
+                bubbles = bubbles,
+                onNicknameClick = onNicknameClick,
+                onMessageLongPress = onMessageLongPress,
+                bodyContent = message.content.replace(paymentLink.raw, "").trim(),
+            )
+            com.bitchat.android.x369.coins.PaymentCard(
+                link = paymentLink,
+                fromMe = message.sender == currentUserNickname,
+            )
+        }
+        return
+    }
+
     if (message.sender == "system") {
         // Background narration: `// Tor started. Routing all chats…`
         val annotatedText = remember(message, colorScheme.onSurface) {

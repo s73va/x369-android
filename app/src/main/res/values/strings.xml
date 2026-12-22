@@ -6,6 +6,8 @@
     <string name="cashu_redeem_wallet">Redeem in wallet</string>
     <string name="cashu_redeem_web">Redeem on web</string>
     <string name="app_name">x369</string>
+    <!-- Launcher name of the self-custody coin edition. -->
+    <string name="x369_edition_name" translatable="false">x369 Coins</string>
     <string name="permission_bluetooth_rationale">Bluetooth permission is required for peer-to-peer messaging without internet.</string>
     <string name="permission_location_rationale">Location permission is required to discover nearby devices via Bluetooth.</string>
     <string name="permission_notification_rationale">Notification permission is required to alert you of new messages.</string>

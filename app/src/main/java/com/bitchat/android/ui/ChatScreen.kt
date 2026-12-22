@@ -926,6 +926,21 @@ private fun ChatDialogs(
         )
     }
 
+    // x369 coin wallet (/wallet, or a payment card in a message). Same rule: it
+    // posts only into an open private chat.
+    val coinWallet by com.bitchat.android.x369.coins.CoinWalletLauncher.opening.collectAsStateWithLifecycle()
+    coinWallet?.let { opening ->
+        com.bitchat.android.x369.coins.CoinWalletSheet(
+            link = opening.link,
+            onDismiss = com.bitchat.android.x369.coins.CoinWalletLauncher::close,
+            onSendToChat = if (walletChatPeer != null) {
+                { text: String -> viewModel.sendMessage(text) }
+            } else {
+                null
+            },
+        )
+    }
+
     // Location channels sheet
     if (showLocationChannelsSheet) {
         LocationChannelsSheet(
