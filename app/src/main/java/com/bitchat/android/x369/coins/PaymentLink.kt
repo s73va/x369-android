@@ -25,13 +25,22 @@ sealed interface PaymentLink {
             Regex.escape(StableTestnet.EXPLORER_TX) + "(0x[0-9a-fA-F]{64})(?![0-9a-zA-Z])"
         )
 
+        private val XMR_REQUEST = Regex(
+            "monero:([57][1-9A-HJ-NP-Za-km-z]{94})(?:\\?tx_amount=(\\d{1,9}(?:\\.\\d{1,12})?))?(?![\\w?&=@/])"
+        )
+        private val XMR_RECEIPT = Regex(
+            Regex.escape(MoneroStagenet.EXPLORER_TX) + "([0-9a-fA-F]{64})(?![0-9a-zA-Z])"
+        )
+
         fun request(coin: Coin, address: String, amount: BigDecimal?): String = when (coin) {
             Coin.USDT -> "ethereum:$address@${StableTestnet.CHAIN_ID}" + if (amount == null) "" else
                 "?value=" + amount.movePointRight(StableTestnet.DECIMALS).toBigIntegerExact()
+            Coin.XMR -> "monero:$address" + if (amount == null) "" else "?tx_amount=" + amount.toPlainString()
         }
 
         fun receipt(coin: Coin, txId: String): String = when (coin) {
             Coin.USDT -> StableTestnet.EXPLORER_TX + txId
+            Coin.XMR -> MoneroStagenet.EXPLORER_TX + txId
         }
 
         /** The first payment link in a chat message, or null. */
@@ -49,6 +58,15 @@ sealed interface PaymentLink {
             }
             EVM_RECEIPT.find(text)?.let { match ->
                 return Receipt(Coin.USDT, match.groupValues[1].lowercase(java.util.Locale.ROOT), match.value)
+            }
+            XMR_REQUEST.find(text)?.let { match ->
+                val address = MoneroKeys.normalizeAddress(match.groupValues[1]) ?: return null
+                val amount = match.groupValues[2].takeIf(String::isNotEmpty)
+                    ?.let { Coin.XMR.parseAmount(it) ?: return null }
+                return Request(Coin.XMR, address, amount, match.value)
+            }
+            XMR_RECEIPT.find(text)?.let { match ->
+                return Receipt(Coin.XMR, match.groupValues[1].lowercase(java.util.Locale.ROOT), match.value)
             }
             return null
         }

@@ -119,6 +119,7 @@ def main():
     os.makedirs(phone.OUT, exist_ok=True)
     a, b = sys.argv[1], sys.argv[2]
     for s in (a, b):
+        phone.use_tor(s, PKG, False)  # Tor cannot reach the chain on this computer.
         phone.get_through_onboarding(s)
 
     addr_a, addr_b = create_wallet(a, "phone-a"), create_wallet(b, "phone-b")
@@ -126,7 +127,6 @@ def main():
         raise RuntimeError("both phones made the same wallet")
     rpc("anvil_setBalance", addr_a, hex(10 * WEI))
     rpc("anvil_setBalance", addr_b, hex(0))
-    tap_label(a, "Refresh")
     wait_for(a, "10.00 USDT", timeout=30, scrolls=0)
     shot(a, "phone-a-funded")
     close_sheet(a)

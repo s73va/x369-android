@@ -216,6 +216,9 @@ dependencies {
     // EXIF orientation handling for images
     implementation(libs.androidx.exifinterface)
     
+    // Coin wallets
+    implementation(libs.monero.wallet.sdk)
+
     // Testing
     testImplementation(libs.bundles.testing)
     testImplementation(platform(libs.androidx.compose.bom))

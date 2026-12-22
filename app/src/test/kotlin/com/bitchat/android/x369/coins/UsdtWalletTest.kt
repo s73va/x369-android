@@ -60,7 +60,8 @@ class UsdtWalletTest {
 
     @Test
     fun `balance is read exactly`() = runBlocking {
-        assertEquals(0, BigDecimal("2").compareTo(wallet.balance()))
+        wallet.refresh()
+        assertEquals(0, BigDecimal("2").compareTo(wallet.status.value.total))
     }
 
     @Test
@@ -96,7 +97,7 @@ class UsdtWalletTest {
         assertEquals(PaymentStatus.NOT_FOUND, wallet.check("0x1").status)
 
         results["eth_getTransactionByHash"] =
-            """{"to":"${wallet.address.lowercase()}","value":"0xde0b6b3a7640000"}"""
+            """{"to":"${wallet.status.value.address!!.lowercase()}","value":"0xde0b6b3a7640000"}"""
         results["eth_getTransactionReceipt"] = "null"
         assertEquals(PaymentStatus.PENDING, wallet.check("0x1").status)
 

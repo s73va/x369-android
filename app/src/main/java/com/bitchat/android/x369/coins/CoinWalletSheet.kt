@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -22,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,14 +59,14 @@ fun CoinWalletSheet(
     walletViewModel: CoinWalletViewModel = viewModel(),
 ) {
     val state by walletViewModel.state.collectAsStateWithLifecycle()
+    var picked by rememberSaveable(link?.raw) { mutableStateOf(link?.coin ?: Coin.USDT) }
+    val coin = picked
 
+    DisposableEffect(Unit) { onDispose(walletViewModel::discard) }
     LaunchedEffect(link, state.hasWallet) {
         if (!state.hasWallet) return@LaunchedEffect
-        if (link is PaymentLink.Receipt) {
-            walletViewModel.checkPayment(link.coin, link.txId)
-        } else {
-            walletViewModel.refresh()
-        }
+        if (link is PaymentLink.Receipt) walletViewModel.checkPayment(link.coin, link.txId)
+        walletViewModel.keepInSync()
     }
 
     BitchatBottomSheet(onDismissRequest = onDismiss) {
@@ -92,14 +94,16 @@ fun CoinWalletSheet(
                     state.busy, walletViewModel::createWallet, walletViewModel::restoreWallet,
                 )
                 else -> {
-                    state.coins.forEach { coin ->
-                        CoinSection(coin, state.busy, onSendToChat, walletViewModel::refresh)
-                    }
+                    CoinPicker(state, coin, onPick = { picked = it })
+                    state.coins[coin]?.let { CoinSection(coin, it, onSendToChat) }
                     if (!state.backedUp) {
                         BackupReminder(walletViewModel::showPhrase)
                     }
                     HorizontalDivider()
-                    SendSection(link as? PaymentLink.Request, state, walletViewModel, onSendToChat)
+                    SendSection(
+                        coin, (link as? PaymentLink.Request)?.takeIf { it.coin == coin },
+                        state, walletViewModel, onSendToChat,
+                    )
                     if (state.sent.isNotEmpty()) {
                         HorizontalDivider()
                         SentSection(state.sent, state.busy, walletViewModel::checkPayment)
@@ -172,50 +176,68 @@ private fun BackupReminder(onShow: () -> Unit) {
     }
 }
 
+@Composable
+private fun CoinPicker(state: CoinWalletState, selected: Coin, onPick: (Coin) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.coins.keys.forEach { coin ->
+            FilterChip(selected = coin == selected, onClick = { onPick(coin) }, label = { Text(coin.code) })
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CoinSection(
-    item: CoinBalance,
-    busy: Boolean,
+    coin: Coin,
+    status: CoinStatus,
     onSendToChat: ((String) -> Unit)?,
-    onRefresh: () -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
     val browser = LocalUriHandler.current
 
-    Text("${item.coin.title} on ${item.coin.network}", style = MaterialTheme.typography.labelMedium)
+    Text("${coin.title} on ${coin.network}", style = MaterialTheme.typography.labelMedium)
     Text(
-        item.balance?.let(item.coin::format) ?: "…",
+        status.total?.let(coin::format) ?: "…",
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.SemiBold,
     )
-    Text(item.address, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+    val held = if (status.total != null && status.spendable != null) status.total - status.spendable else BigDecimal.ZERO
+    if (held.signum() > 0) {
+        Text(
+            "${coin.format(held)} just arrived and can't be spent yet",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    status.note?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val address = status.address ?: return
+    Text(address, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { clipboard.setText(AnnotatedString(item.address)) }) { Text("Copy address") }
+        OutlinedButton(onClick = { clipboard.setText(AnnotatedString(address)) }) { Text("Copy address") }
         if (onSendToChat != null) {
             OutlinedButton(onClick = {
-                onSendToChat(CoinWalletViewModel.requestMessage(item.coin, item.address, null))
+                onSendToChat(CoinWalletViewModel.requestMessage(coin, address, null))
             }) { Text("Ask in chat") }
         }
         OutlinedButton(onClick = {
-            clipboard.setText(AnnotatedString(item.address))
-            browser.openUri(StableTestnet.FAUCET)
+            clipboard.setText(AnnotatedString(address))
+            browser.openUri(coin.faucet)
         }) { Text("Get test coins") }
-        TextButton(enabled = !busy, onClick = onRefresh) { Text("Refresh") }
     }
 }
 
 @Composable
 private fun SendSection(
+    coin: Coin,
     request: PaymentLink.Request?,
     state: CoinWalletState,
     walletViewModel: CoinWalletViewModel,
     onSendToChat: ((String) -> Unit)?,
 ) {
-    val coin = request?.coin ?: Coin.USDT
-    var to by rememberSaveable(request?.raw) { mutableStateOf(request?.address.orEmpty()) }
-    var amount by rememberSaveable(request?.raw) { mutableStateOf(request?.amount?.toPlainString().orEmpty()) }
-    var confirming by remember(request?.raw) { mutableStateOf(false) }
+    var to by rememberSaveable(coin, request?.raw) { mutableStateOf(request?.address.orEmpty()) }
+    var amount by rememberSaveable(coin, request?.raw) { mutableStateOf(request?.amount?.toPlainString().orEmpty()) }
+    var confirming by remember(coin, request?.raw) { mutableStateOf(false) }
     val parsed = coin.parseAmount(amount)
     val address = walletViewModel.normalizeAddress(coin, to)
 
@@ -237,10 +259,11 @@ private fun SendSection(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
     )
-    if (!confirming) {
+    // A review the network refused ends with an error and no fee, so it goes back to the form.
+    if (!confirming || (!state.busy && state.fee == null)) {
         Button(
             enabled = !state.busy && parsed != null && address != null,
-            onClick = { confirming = true; walletViewModel.loadFee(coin) },
+            onClick = { confirming = true; walletViewModel.review(coin, address!!, parsed!!) },
         ) { Text("Review payment") }
         return
     }
@@ -252,12 +275,12 @@ private fun SendSection(
             Text(feeText(coin, state.fee), style = MaterialTheme.typography.bodySmall)
             Text("Payments can't be reversed.", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = !state.busy, onClick = {
+                Button(enabled = !state.busy && state.fee != null, onClick = {
                     confirming = false
-                    walletViewModel.send(coin, address, parsed) { receipt -> onSendToChat?.invoke(receipt) }
+                    walletViewModel.send { receipt -> onSendToChat?.invoke(receipt) }
                     amount = ""
                 }) { Text("Send now") }
-                TextButton(onClick = { confirming = false }) { Text("Cancel") }
+                TextButton(onClick = { confirming = false; walletViewModel.discard() }) { Text("Cancel") }
             }
         }
     }
@@ -282,7 +305,9 @@ private fun SentSection(sent: List<SentPayment>, busy: Boolean, onCheck: (Coin, 
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            TextButton(enabled = !busy, onClick = { onCheck(payment.coin, payment.txId) }) { Text("Check") }
+            if (payment.txId.isNotEmpty()) {
+                TextButton(enabled = !busy, onClick = { onCheck(payment.coin, payment.txId) }) { Text("Check") }
+            }
         }
     }
 }

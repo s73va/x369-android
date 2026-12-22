@@ -85,6 +85,8 @@
         android:label="@string/x369_edition_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.BitchatAndroid"
+        android:usesCleartextTraffic="false"
+        tools:replace="android:usesCleartextTraffic"
         tools:targetApi="33">
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

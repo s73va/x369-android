@@ -25,7 +25,7 @@ jobs:
   two-phones:
     name: Two emulators, one USDT payment
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout app
@@ -58,7 +58,10 @@ jobs:
 
       - name: Build debug APK
         # The emulator reaches the runner at 10.0.2.2.
-        run: ./gradlew :app:assembleDebug -Px369UsdtRpc=http://10.0.2.2:8545
+        run: |
+          ./gradlew :app:assembleDebug
+          mkdir "$RUNNER_TEMP/live" && cp app/build/outputs/apk/debug/*x86_64*.apk "$RUNNER_TEMP/live/app.apk"
+          ./gradlew :app:assembleDebug -Px369UsdtRpc=http://10.0.2.2:8545
 
       - name: Enable KVM
         run: |
@@ -128,6 +131,15 @@ jobs:
           E2E_OUT: ${{ runner.temp }}/e2e
         run: python3 tools/x369-e2e/coins.py emulator-5554 emulator-5556
 
+      - name: Wallet against the public test networks, over Tor
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        env:
+          E2E_OUT: ${{ runner.temp }}/e2e
+        run: |
+          adb -s emulator-5554 install -r -g "$RUNNER_TEMP/live/app.apk"
+          python3 tools/x369-e2e/live.py emulator-5554
+
       - name: Collect logs
         if: always()
         timeout-minutes: 5
@@ -136,7 +148,7 @@ jobs:
           adb devices || true
           for s in emulator-5554 emulator-5556; do
             timeout 30 adb -s "$s" exec-out screencap -p > "$RUNNER_TEMP/e2e/final-$s.png" || true
-            timeout 30 adb -s "$s" logcat -d -s AndroidRuntime:E > "$RUNNER_TEMP/e2e/crash-$s.txt" || true
+            timeout 30 adb -s "$s" logcat -d -s AndroidRuntime:E MoneroWallet:V DEBUG:V > "$RUNNER_TEMP/e2e/crash-$s.txt" || true
           done
           cp "$RUNNER_TEMP"/emu*.log "$RUNNER_TEMP/e2e/" || true
           cp "$RUNNER_TEMP/chain.log" "$RUNNER_TEMP/e2e/" || true

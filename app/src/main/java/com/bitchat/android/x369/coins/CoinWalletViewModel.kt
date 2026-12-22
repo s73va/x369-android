@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.math.BigDecimal
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,15 +17,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class CoinBalance(val coin: Coin, val address: String, val balance: BigDecimal? = null)
-
 data class CoinWalletState(
     val loading: Boolean = true,
-    val coins: List<CoinBalance> = emptyList(),
+    val coins: Map<Coin, CoinStatus> = emptyMap(),
     val backedUp: Boolean = false,
     /** Set only while the user is looking at the recovery phrase. */
     val shownPhrase: String? = null,
     val busy: Boolean = false,
+    /** The fee of the payment being reviewed, once the network has quoted it. */
     val fee: BigDecimal? = null,
     val sent: List<SentPayment> = emptyList(),
     val message: String? = null,
@@ -38,10 +40,20 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
     private var vault: CoinVault? = null
     private var wallets: List<CoinWallet> = emptyList()
 
+    private class Prepared(val coin: Coin, val to: String, val amount: BigDecimal, val payment: PreparedPayment)
+    private var prepared: Prepared? = null
+    private var reviewing: Job? = null
+
     init {
         run { load() }
         viewModelScope.launch {
             CoinWalletLauncher.generation.drop(1).collect {
+                discard()
+                withContext(Dispatchers.IO) {
+                    wallets.forEach(CoinWallet::close)
+                    // A sync that was finishing may have saved again after the wipe.
+                    MoneroCoinWallet.walletFile(getApplication()).delete()
+                }
                 vault = null
                 wallets = emptyList()
                 _state.value = CoinWalletState(loading = false)
@@ -49,12 +61,12 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun createWallet() = run { save(RecoveryPhrase.generate(), backedUp = false) }
+    fun createWallet() = run { save(RecoveryPhrase.generate(), backedUp = false, restored = false) }
 
     fun restoreWallet(phrase: String) = run {
         val valid = RecoveryPhrase.normalize(phrase)
             ?: throw CoinException("Those words don't form a valid recovery phrase. Check the spelling and order.")
-        save(valid, backedUp = true)
+        save(valid, backedUp = true, restored = true)
     }
 
     fun showPhrase() = run {
@@ -67,27 +79,57 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
         _state.update { it.copy(shownPhrase = null, backedUp = it.backedUp || writtenDown) }
     }
 
-    fun refresh() = run { loadBalances() }
+    /** Keeps every coin current while the wallet is on screen; cancel to stop. */
+    suspend fun keepInSync(): Unit = coroutineScope {
+        for (wallet in wallets) {
+            launch {
+                wallet.status.collect { status ->
+                    _state.update { it.copy(coins = it.coins + (wallet.coin to status)) }
+                }
+            }
+            launch { wallet.keepInSync() }
+        }
+        awaitCancellation()
+    }
 
-    fun loadFee(coin: Coin) = run {
+    /** Asks the network what a payment will cost. Nothing moves until [send]. */
+    fun review(coin: Coin, to: String, amount: BigDecimal) {
+        discard()
+        reviewing = run {
+            val payment = wallet(coin).prepare(to, amount)
+            prepared = Prepared(coin, to, amount, payment)
+            _state.update { it.copy(fee = payment.fee) }
+        }
+    }
+
+    fun discard() {
+        reviewing?.cancel()
+        prepared?.payment?.close()
+        prepared = null
         _state.update { it.copy(fee = null) }
-        val fee = wallet(coin).estimateFee()
-        _state.update { it.copy(fee = fee) }
+    }
+
+    override fun onCleared() {
+        prepared?.payment?.close()
+        wallets.forEach(CoinWallet::close)
     }
 
     fun normalizeAddress(coin: Coin, text: String): String? =
         wallets.firstOrNull { it.coin == coin }?.normalizeAddress(text)
 
     /** [onSent] receives the receipt to post in the chat behind the sheet. */
-    fun send(coin: Coin, to: String, amount: BigDecimal, onSent: (String) -> Unit) {
-        // Checked here as well as in the button: a double tap must not pay twice.
-        if (_state.value.busy) return
+    fun send(onSent: (String) -> Unit) {
+        // Taken once, so a double tap can't pay twice.
+        val payment = prepared ?: return
+        prepared = null
+        val (coin, to, amount) = Triple(payment.coin, payment.to, payment.amount)
         run {
-            val result = wallet(coin).send(to, amount)
+            val result = payment.payment.use { it.send() }
+            _state.update { it.copy(fee = null) }
             val (txId, message) = when (result) {
                 is SendResult.Sent -> result.txId to "Sent ${coin.format(amount)}."
                 is SendResult.Unknown -> result.txId to
-                    "The connection dropped while sending. Check the payment below before trying again."
+                    "This payment may or may not have gone out. Check your balance before trying again."
             }
             withContext(Dispatchers.IO) {
                 openVault().addSent(SentPayment(coin, txId, coin.format(amount), to, System.currentTimeMillis()))
@@ -95,7 +137,6 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
             val sent = withContext(Dispatchers.IO) { openVault().sent() }
             _state.update { it.copy(message = message, sent = sent) }
             if (result is SendResult.Sent) onSent(receiptMessage(coin, amount, txId))
-            loadBalances()
         }
     }
 
@@ -107,11 +148,14 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
             when (check.status) {
                 PaymentStatus.CONFIRMED -> it.copy(message = "Confirmed: $amount $direction.")
                 PaymentStatus.PENDING -> it.copy(message = "On its way: $amount $direction, not confirmed yet.")
-                PaymentStatus.FAILED -> it.copy(error = "This payment failed. No USDT arrived.")
-                PaymentStatus.NOT_FOUND -> it.copy(error = "${coin.network} has no record of this payment.")
+                PaymentStatus.FAILED -> it.copy(error = "This payment failed. No ${coin.code} arrived.")
+                PaymentStatus.NOT_FOUND -> it.copy(error = when (coin) {
+                    Coin.USDT -> "${coin.network} has no record of this payment."
+                    // Monero is private: a wallet can only see payments that involve it.
+                    Coin.XMR -> "This wallet hasn't seen that payment. It may still be syncing."
+                })
             }
         }
-        loadBalances()
     }
 
     private suspend fun load() {
@@ -121,31 +165,19 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
             } catch (e: Exception) {
                 throw CoinException("The wallet's secure storage can't be opened on this phone.", e)
             }
-            if (vault.phrase != null) wallets = vault.openWallets()
+            if (vault.phrase != null) wallets = vault.openWallets(getApplication())
             Triple(vault.phrase != null, vault.backedUp, vault.sent())
         }
         _state.update { state ->
             state.copy(
                 loading = false, backedUp = backedUp, sent = sent,
-                coins = if (phrase) wallets.map { CoinBalance(it.coin, it.address) } else emptyList(),
+                coins = if (phrase) wallets.associate { it.coin to it.status.value } else emptyMap(),
             )
         }
-        if (phrase) loadBalances()
     }
 
-    private suspend fun loadBalances() {
-        for (wallet in wallets) {
-            val balance = wallet.balance()
-            _state.update { state ->
-                state.copy(coins = state.coins.map {
-                    if (it.coin == wallet.coin) it.copy(balance = balance) else it
-                })
-            }
-        }
-    }
-
-    private suspend fun save(phrase: String, backedUp: Boolean) {
-        withContext(Dispatchers.IO) { openVault().create(phrase, backedUp) }
+    private suspend fun save(phrase: String, backedUp: Boolean, restored: Boolean) {
+        withContext(Dispatchers.IO) { openVault().create(phrase, backedUp, restored) }
         load()
     }
 
@@ -155,9 +187,9 @@ class CoinWalletViewModel(application: Application) : AndroidViewModel(applicati
     private fun wallet(coin: Coin): CoinWallet =
         wallets.firstOrNull { it.coin == coin } ?: throw CoinException("Set up the wallet first.")
 
-    private fun run(block: suspend () -> Unit) {
+    private fun run(block: suspend () -> Unit): Job {
         _state.update { it.copy(busy = true, message = null, error = null) }
-        viewModelScope.launch {
+        return viewModelScope.launch {
             try {
                 block()
             } catch (e: CancellationException) {

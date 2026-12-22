@@ -8,6 +8,10 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.math.BigInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -49,20 +53,38 @@ class EvmRpc(private val url: String, private val client: () -> OkHttpClient) {
 /** USDT held by a key on this phone, sent as a plain transfer of the chain's native token. */
 class UsdtWallet(private val privateKey: BigInteger, private val rpc: EvmRpc) : CoinWallet {
     override val coin = Coin.USDT
-    override val address: String = EvmAddress.fromPrivateKey(privateKey)
+    private val address: String = EvmAddress.fromPrivateKey(privateKey)
+    private val _status = MutableStateFlow(CoinStatus(address = address))
+    override val status = _status.asStateFlow()
     private val sending = Mutex()
 
     override fun normalizeAddress(text: String): String? = EvmAddress.normalize(text)
 
-    override suspend fun balance(): BigDecimal = network {
-        BigDecimal(balanceWei(), StableTestnet.DECIMALS)
+    override suspend fun keepInSync() {
+        while (true) {
+            refresh()
+            delay(REFRESH_MILLIS)
+        }
     }
 
-    override suspend fun estimateFee(): BigDecimal = network {
-        BigDecimal(gasPrice().multiply(TRANSFER_GAS), StableTestnet.DECIMALS)
+    internal suspend fun refresh() {
+        try {
+            val balance = network { BigDecimal(balanceWei(), StableTestnet.DECIMALS) }
+            _status.update { it.copy(total = balance, spendable = balance, note = null) }
+        } catch (e: CoinException) {
+            _status.update { it.copy(note = e.message) }
+        }
     }
 
-    override suspend fun send(to: String, amount: BigDecimal): SendResult = sending.withLock {
+    override suspend fun prepare(to: String, amount: BigDecimal): PreparedPayment {
+        val fee = network { BigDecimal(gasPrice().multiply(TRANSFER_GAS), StableTestnet.DECIMALS) }
+        return object : PreparedPayment {
+            override val fee = fee
+            override suspend fun send() = this@UsdtWallet.send(to, amount)
+        }
+    }
+
+    internal suspend fun send(to: String, amount: BigDecimal): SendResult = sending.withLock {
         val recipient = normalizeAddress(to) ?: throw CoinException("That is not a valid address.")
         val value = amount.movePointRight(StableTestnet.DECIMALS).toBigIntegerExact()
         val signed = network {
@@ -138,6 +160,7 @@ class UsdtWallet(private val privateKey: BigInteger, private val rpc: EvmRpc) : 
     }
 
     private companion object {
+        const val REFRESH_MILLIS = 10_000L
         val TRANSFER_GAS: BigInteger = BigInteger.valueOf(21_000)
     }
 }

@@ -56,6 +56,21 @@ def nodes(serial):
     return out
 
 
+def use_tor(serial, package, on):
+    """Sets the app's Tor switch (debug builds only) and restarts it."""
+    adb(serial, "shell", "am", "force-stop", package)
+    path = "shared_prefs/bitchat_settings.xml"
+    raw = adb(serial, "shell", "run-as", package, "cat", path, check=False)
+    prefs = ET.fromstring(raw) if raw.strip().startswith("<?xml") else ET.Element("map")
+    for old in prefs.findall("string[@name='tor_mode']"):
+        prefs.remove(old)
+    ET.SubElement(prefs, "string", name="tor_mode").text = "ON" if on else "OFF"
+    subprocess.run(["adb", "-s", serial, "shell", f"run-as {package} sh -c 'mkdir -p shared_prefs; cat > {path}'"],
+                   input=ET.tostring(prefs, encoding="unicode"), text=True, check=True, timeout=60)
+    adb(serial, "shell", "monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1")
+    time.sleep(10)
+
+
 def dump_texts(serial, label):
     texts = [n["text"] or n["desc"] for n in nodes(serial) if n["text"] or n["desc"]]
     log(f"{label} screen on {serial}: {texts[:60]}")

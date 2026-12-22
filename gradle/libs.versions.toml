@@ -77,6 +77,9 @@ mockito-kotlin = "6.3.0"
 mockito-core = "5.23.0"
 roboelectric = "4.15" # 4.16+ drops the AndroidKeyStore shim; breaks EncryptionServiceTest
 
+# Coin wallets (x369 Coins edition). GPL-3.0: see docs/x369-coins.md
+monero-wallet-sdk = "1.0.0"
+
 [libraries]
 # AndroidX Core
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }
@@ -152,6 +155,9 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
 mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkit-barcode" }
+
+# Coin wallets
+monero-wallet-sdk = { module = "im.molly:monero-wallet-sdk", version.ref = "monero-wallet-sdk" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }

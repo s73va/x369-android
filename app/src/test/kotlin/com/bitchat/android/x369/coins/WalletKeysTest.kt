@@ -68,4 +68,17 @@ class WalletKeysTest {
         assertNull(EvmAddress.normalize(good.replace("Ef", "eF")))
         assertNull(EvmAddress.normalize(good.dropLast(1)))
     }
+
+    /** Expected values were produced by an independent ed25519 implementation in Python. */
+    @Test
+    fun `Monero spend key is the reduced BIP-44 key`() {
+        val expected = mapOf(
+            phrase to "bfafd1eb0e43da200c5c11537d355e458e7c326b3bc1b19f4546573d6bac9d0f",
+            "legal winner thank year wave sausage worth useful legal winner thank yellow" to
+                "64b146563ab609f93e8d790c7800bae2218f860beeaff108b3478cb7859f190b",
+        )
+        for ((words, key) in expected) {
+            assertEquals(key, MoneroKeys.spendKey(HdKey.fromSeed(RecoveryPhrase.toSeed(words))).toHex())
+        }
+    }
 }

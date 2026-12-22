@@ -14,17 +14,35 @@ data class SentPayment(val coin: Coin, val txId: String, val amount: String, val
  * Holds the recovery phrase, encrypted with a key kept in Android's Keystore.
  * It never leaves the phone, and app backups are already switched off.
  */
-class CoinVault(private val prefs: SharedPreferences) {
+class CoinVault(private val prefs: SharedPreferences) : MoneroBirthday {
     val phrase: String? get() = prefs.getString(KEY_PHRASE, null)
     val backedUp: Boolean get() = prefs.getBoolean(KEY_BACKED_UP, false)
 
     /** Never replaces an existing wallet: that would strand its coins. */
-    fun create(phrase: String, backedUp: Boolean) {
+    fun create(phrase: String, backedUp: Boolean, restored: Boolean) {
         check(this.phrase == null) { "This phone already has a wallet" }
         val valid = requireNotNull(RecoveryPhrase.normalize(phrase)) { "Invalid recovery phrase" }
-        check(prefs.edit().putString(KEY_PHRASE, valid).putBoolean(KEY_BACKED_UP, backedUp).commit()) {
-            "Could not save the wallet"
-        }
+        val saved = prefs.edit()
+            .putString(KEY_PHRASE, valid)
+            .putBoolean(KEY_BACKED_UP, backedUp)
+            .putLong(KEY_CREATED, System.currentTimeMillis() / 1000)
+            .putBoolean(KEY_RESTORED, restored)
+            .commit()
+        check(saved) { "Could not save the wallet" }
+    }
+
+    /** A restored phrase may be as old as this edition of the app, but no older. */
+    override val earliestEpochSecond: Long
+        get() = if (prefs.getBoolean(KEY_RESTORED, true)) EDITION_EPOCH else prefs.getLong(KEY_CREATED, EDITION_EPOCH)
+
+    override fun startHeight(current: () -> Int): Int? {
+        prefs.getInt(KEY_MONERO_HEIGHT, 0).takeIf { it > 0 }?.let { return it }
+        val age = System.currentTimeMillis() / 1000 - prefs.getLong(KEY_CREATED, 0)
+        // Later than this, coins could already have arrived below the current height.
+        if (prefs.getBoolean(KEY_RESTORED, true) || age !in 0..NEW_WALLET_SECONDS) return null
+        val height = runCatching(current).getOrNull()?.minus(1)?.takeIf { it > 0 } ?: return null
+        prefs.edit().putInt(KEY_MONERO_HEIGHT, height).apply()
+        return height
     }
 
     fun markBackedUp() = prefs.edit().putBoolean(KEY_BACKED_UP, true).apply()
@@ -37,13 +55,14 @@ class CoinVault(private val prefs: SharedPreferences) {
         prefs.edit().putString(KEY_SENT, Gson().toJson((listOf(payment) + sent()).take(MAX_SENT))).apply()
     }
 
-    fun openWallets(): List<CoinWallet> {
+    fun openWallets(context: Context): List<CoinWallet> {
         val root = HdKey.fromSeed(RecoveryPhrase.toSeed(checkNotNull(phrase)))
         return listOf(
             UsdtWallet(
                 root.derive("m/44'/60'/0'/0/0").privateKey,
                 EvmRpc(StableTestnet.rpcUrl, OkHttpProvider::httpClient),
-            )
+            ),
+            MoneroCoinWallet(context.applicationContext, MoneroKeys.spendKey(root), this, OkHttpProvider::httpClient),
         )
     }
 
@@ -52,7 +71,13 @@ class CoinVault(private val prefs: SharedPreferences) {
         private const val KEY_PHRASE = "phrase"
         private const val KEY_BACKED_UP = "backed_up"
         private const val KEY_SENT = "sent"
+        private const val KEY_CREATED = "created_at"
+        private const val KEY_RESTORED = "restored"
+        private const val KEY_MONERO_HEIGHT = "monero_height"
         private const val MAX_SENT = 20
+        private const val NEW_WALLET_SECONDS = 600L
+        /** 20 December 2026, before the first build of this edition. */
+        private const val EDITION_EPOCH = 1_797_724_800L
         private val SENT_TYPE = object : TypeToken<List<SentPayment>>() {}.type
 
         fun open(context: Context): CoinVault {
@@ -70,7 +95,9 @@ class CoinVault(private val prefs: SharedPreferences) {
         /** Part of bitchat's emergency wipe. The coins survive only in a written-down phrase. */
         fun wipe(context: Context): Boolean {
             CoinWalletLauncher.walletWiped()
-            return context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
+            val moneroFile = MoneroCoinWallet.walletFile(context)
+            val moneroGone = !moneroFile.exists() || moneroFile.delete()
+            return moneroGone && context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
         }
     }
 }

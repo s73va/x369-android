@@ -7,6 +7,10 @@ import org.junit.Test
 
 class PaymentLinkTest {
     private val address = "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
+    private val monero =
+        "53ePwJoJDV5ZL81653f6b3BWpU5u6XZ2SRdAaM1MxLCGDcTq6mKi9D11ZgN2hbmCdS9j66xu8Wz3J9wgiwkYssLnEExDU4i"
+    private val moneroSubaddress =
+        "744U6zdDWhHZL81653f6b3BWpU5u6XZ2SRdAaM1MxLCGDcTq6mKi9D11ZgN2hbmCdS9j66xu8Wz3J9wgiwkYssLnEGaLWWW"
     private val hash = "0x" + "ab".repeat(32)
 
     @Test
@@ -48,5 +52,28 @@ class PaymentLinkTest {
         assertEquals("1.999999 USDT", Coin.USDT.format(BigDecimal("1.9999999")))
         assertEquals("0.00 USDT", Coin.USDT.format(BigDecimal("0E-18")))
         assertEquals("100.00 USDT", Coin.USDT.format(BigDecimal("100")))
+    }
+
+    @Test
+    fun `Monero requests and receipts survive the trip through chat`() {
+        val ask = CoinWalletViewModel.requestMessage(Coin.XMR, monero, BigDecimal("0.25"))
+        val request = PaymentLink.find(ask) as PaymentLink.Request
+        assertEquals(Coin.XMR, request.coin)
+        assertEquals(monero, request.address)
+        assertEquals("0.25", request.amount?.toPlainString())
+        assertNull((PaymentLink.find("Pay monero:$moneroSubaddress please") as PaymentLink.Request).amount)
+
+        val id = "ab".repeat(32)
+        val receipt = PaymentLink.find(CoinWalletViewModel.receiptMessage(Coin.XMR, BigDecimal.ONE, id))
+        assertEquals(id, (receipt as PaymentLink.Receipt).txId)
+        assertEquals(Coin.XMR, receipt.coin)
+    }
+
+    @Test
+    fun `mainnet and mistyped Monero addresses are not payable`() {
+        val mainnet = "43SMrTtLZsyZL81653f6b3BWpU5u6XZ2SRdAaM1MxLCGDcTq6mKi9D11ZgN2hbmCdS9j66xu8Wz3J9wgiwkYssLnEExDU4i"
+        assertNull(PaymentLink.find("monero:$mainnet"))
+        assertNull(PaymentLink.find("monero:${monero.replace("BWp", "BWq")}"))
+        assertNull(PaymentLink.find("monero:$monero?tx_payment_id=1"))
     }
 }
