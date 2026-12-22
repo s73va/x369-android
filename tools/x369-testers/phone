@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""The only command a tester may run. It drives one emulator and nothing else.
+
+Tapping and typing are checked here, so that text shown in the app cannot turn
+into a command on this computer, and the Claude token cannot be typed anywhere.
+"""
+import os
+import re
+import subprocess
+import sys
+
+TOOL = os.environ["MAT_DIR"]
+OUT = f"results/{os.environ['PERSONA']}"
+PKG = "com.s73va.x369.coins"
+KEYS = {"back": "KEYCODE_BACK", "enter": "KEYCODE_ENTER", "home": "KEYCODE_HOME"}
+SECRETS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
+
+
+def fail(message):
+    sys.exit(f"refused: {message}")
+
+
+def numbers(args, count):
+    if len(args) != count or not all(re.fullmatch(r"\d{1,4}", a) for a in args):
+        fail(f"{count} whole numbers expected")
+    return args
+
+
+def adb(*args):
+    subprocess.run(["adb", "shell", *args], check=True, timeout=60, stdout=subprocess.DEVNULL)
+
+
+def main():
+    if len(sys.argv) < 2:
+        fail("no command")
+    verb, args = sys.argv[1], sys.argv[2:]
+    secrets = [os.environ.pop(name, "") for name in SECRETS]
+    if any(s and s[:20] in a for s in secrets for a in args):
+        fail("that text is a secret")
+    if verb == "shot":
+        if len(args) != 1 or not re.fullmatch(r"\d{2,3}", args[0]):
+            fail("a screenshot number like 01 expected")
+        subprocess.run([sys.executable, f"{TOOL}/scripts/android/screen.py", OUT, args[0]], check=True, timeout=150)
+        return
+    if verb == "type":
+        if len(args) != 1 or len(args[0]) > 500:
+            fail("one text of 500 characters at most expected")
+        subprocess.run([sys.executable, f"{TOOL}/scripts/android/type.py", args[0]], check=True, timeout=120)
+        return
+    if verb == "tap":
+        adb("input", "tap", *numbers(args, 2))
+    elif verb == "hold":
+        x, y = numbers(args, 2)
+        adb("input", "swipe", x, y, x, y, "900")
+    elif verb == "swipe":
+        adb("input", "swipe", *numbers(args, 4), "400")
+    elif verb in KEYS and not args:
+        adb("input", "keyevent", KEYS[verb])
+    elif verb == "open" and not args:
+        adb("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+    elif verb == "wait":
+        seconds = int(numbers(args, 1)[0])
+        subprocess.run(["sleep", str(min(seconds, 30))], check=True)
+    else:
+        fail(f"unknown command {verb}")
+    print("done: look at the next screenshot")
+
+
+if __name__ == "__main__":
+    main()

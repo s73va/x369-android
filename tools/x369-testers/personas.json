@@ -1,0 +1,26 @@
+[
+  {
+    "id": "anna", "platform": "android",
+    "profile": "Retired teacher, 68, low patience with jargon, uses large text.",
+    "goal": "Work out what this app is for, get to the chat, open the wallet, create it, back up the recovery phrase and receive the first test coins, without help.",
+    "device": { "name": "Small phone, Android 14, 130% font", "profile": "Nexus 5", "font_scale": 1.3, "theme": "light" }
+  },
+  {
+    "id": "malik", "platform": "android",
+    "profile": "Student, 21, skips every text, taps fast, dark mode everywhere.",
+    "goal": "Pay Bob back for lunch from the chat as fast as possible, then ask Bob for some USDT in the chat and check that it arrived.",
+    "device": { "name": "Pixel 7, Android 14", "profile": "pixel_7", "font_scale": 1.0, "theme": "dark" }
+  },
+  {
+    "id": "priya", "platform": "android",
+    "profile": "Runs a small import shop, 44, careful with money, checks every number and address before sending.",
+    "goal": "Decide whether this wallet can be trusted: look at all three coins, try wrong amounts and addresses, cancel a payment, then send one for real and check the balance, the fee and the record of it.",
+    "device": { "name": "Pixel 3a, Android 14", "profile": "pixel_3a", "font_scale": 1.0, "theme": "light" }
+  },
+  {
+    "id": "grace", "platform": "android",
+    "profile": "Retired nurse, 74, low vision, uses Android's largest font size (200%).",
+    "goal": "Chat with Bob and send Bob one payment, reading every screen without zooming.",
+    "device": { "name": "Pixel 7, Android 14, 200% font", "profile": "pixel_7", "font_scale": 2.0, "theme": "light", "increase_contrast": true }
+  }
+]
